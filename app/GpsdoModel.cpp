@@ -33,6 +33,23 @@ void GpsdoModel::clearFllAlarm() {
     // de weergave-vlag op de VE2ZAZ, geen effect op DAC/regellus.
     m_fllLink->sendCommand(QStringLiteral("A"));
     qInfo().noquote() << "Alarm latch handmatig gewist via UI ('A' naar VE2ZAZ gestuurd).";
+
+    // Optimistische UI-update (24-08-2026, op verzoek van Wilfred: "als je
+    // dan netjes het alarm reset, doe dat dan ook op het display"). Zonder
+    // dit bleef ALARM LATCH tot de eerstvolgende 16s-statusregel nog de
+    // oude waarde tonen — de flash-animatie op DataTile.qml laat al zien
+    // dát er getikt is, maar niet dat het alarm ook echt weg is. '.' is
+    // dezelfde sentinel die de VE2ZAZ zelf gebruikt voor "geen alarm" (zie
+    // alarmText() hieronder), dus dit toont precies dezelfde tekst als een
+    // echte "geen alarm"-statusregel zou geven. Puur optimistisch: de
+    // eerstvolgende echte statusregel overschrijft dit toch weer met de
+    // werkelijke waarde, dus als het alarm onverhoopt blijft staan (bv.
+    // een nieuwe fout tussen de tik en die volgende regel) corrigeert het
+    // zichzelf vanzelf binnen 16s.
+    if (m_fllStatus.valid) {
+        m_fllStatus.alarmLatch = QLatin1Char('.');
+        emit fllChanged();
+    }
 }
 
 void GpsdoModel::attachGpsLink(GpsLink *link) {
