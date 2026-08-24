@@ -79,6 +79,20 @@ Window {
     readonly property string clockDateText:
         root.headerNow.getUTCFullYear() + "-" + root.pad2(root.headerNow.getUTCMonth() + 1) + "-" + root.pad2(root.headerNow.getUTCDate()) + " UTC"
 
+    // --- content: alle zichtbare UI, in één Item zodat het scherm 180°
+    // gedraaid gemonteerd kan worden (fysieke montage-oriëntatie, 18-08-2026
+    // op Wilfreds verzoek). `Window` zelf is geen Item en kan dus niet
+    // roteren — vandaar deze wrapper i.p.v. `rotation` rechtstreeks op
+    // `root`. Qt Quick past de transform van een Item ook toe op
+    // hit-testing van touch/mouse-events, dus swipes/taps op de ListView
+    // hieronder en alle MouseAreas blijven gewoon correct werken t.o.v. wat
+    // je op het (nu rechtop hangende) scherm ziet — geen aparte
+    // touch-coördinaten-transformatie op OS-niveau nodig.
+    Item {
+        id: content
+        anchors.fill: parent
+        rotation: 180
+
     // --- Achtergrond: hoek-gloed + fijn technisch grid + sterrenveld -------
     // Zelfde "dual-direction gradient"-truc als de HTML-mockup: rust-gloed
     // linksboven, ijsblauwe gloed rechtsboven/rechtsonder/linksonder, plus
@@ -285,6 +299,7 @@ Window {
             }
         }
     }
+    } // einde content-wrapper (180°-rotatie)
 
     // Elke pagina als los Component (lazy — pas gebouwd zodra je er
     // voorbij swipet), met dezelfde kleuren/uiScale-props als de tegels.

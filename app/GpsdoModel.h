@@ -141,6 +141,18 @@ public:
     void attachAdc(Mcp3426Adc *adc);
     void attachBiteLock(BiteLockDriver *driver);
 
+    // Handmatig de alarm-latch wissen vanuit de UI (18-08-2026, op verzoek
+    // van Wilfred — tik-functie op de ALARM LATCH-tegel, FLL-statuspagina).
+    // Stuurt gewoon "A" naar de VE2ZAZ, exact hetzelfde commando dat
+    // FllLink::beginAcquisitionPhase() ook al automatisch stuurt bij het
+    // starten van de acquisitiefase (zie FllLink.cpp) — bevestigd tegen de
+    // handleiding: "A" wist alleen de weergave-vlag, heeft geen effect op
+    // de DAC/regellus zelf, dus dit is een puur cosmetische/informatieve
+    // actie, geen risico voor de lock. Q_INVOKABLE zodat QML 'm rechtstreeks
+    // kan aanroepen als gpsdoModel.clearFllAlarm(). Geen-op als er nog geen
+    // FllLink gekoppeld is (bv. --fll niet opgegeven).
+    Q_INVOKABLE void clearFllAlarm();
+
     // Persistentie voor lampHistory (18-08-2026, n.a.v. Wilfreds terechte
     // opmerking: 1 sample/uur heeft alleen zin als de geschiedenis een
     // herstart overleeft — anders fragmenteert de veroudering-trend bij
@@ -228,6 +240,11 @@ private:
     void pushAccHistoryPoint();
     void pushTempHistoryPoint(double celsius);
     void pushLampHistoryPoint(double voltage);
+
+    // Alleen bewaard om clearFllAlarm() de "A"-opdracht te kunnen laten
+    // sturen — geen eigendom (GpsdoModel bezit deze pointer niet), en verder
+    // puur read-only/vertaal-gebruik zoals de rest van deze klasse.
+    FllLink *m_fllLink = nullptr;
 
     FllStatus m_fllStatus;
     GpsFix m_gpsFix;

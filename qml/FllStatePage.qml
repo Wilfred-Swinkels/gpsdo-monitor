@@ -149,12 +149,23 @@ Item {
                     colInkDim: page.colInkDim; colIce: page.colIce
                     label: "HOLDOVER-TELLER"; value: gpsdoModel.holdoverHex
                 }
+                // Tikbaar gemaakt (18-08-2026, op verzoek van Wilfred): een
+                // tik stuurt "A" naar de VE2ZAZ (GpsdoModel::clearFllAlarm())
+                // om de alarm-latch te wissen — puur de weergave-vlag, geen
+                // effect op DAC/regellus (bevestigd tegen de handleiding, zie
+                // projectbrief "DAC-railing / C-field-bereik"). De ijsblauwe
+                // rand + druk-highlight/flash op DataTile.qml maken zichtbaar
+                // dat dit een knop is, i.t.t. de andere (read-only) tegels
+                // hierboven. De waarde zelf ("Geen alarm") komt pas terug met
+                // de eerstvolgende 16s-statusregel, dus niet meteen na de tik.
                 DataTile {
                     x: oscGrid.tileWidth + oscGrid.tileSpacing; y: 2 * (oscGrid.tileHeight + oscGrid.tileSpacing)
                     width: oscGrid.tileWidth; height: oscGrid.tileHeight
                     uiScale: page.uiScale; colTile: page.colTile; colBorder: page.colBorder
                     colInkDim: page.colInkDim; colIce: page.colIce
-                    label: "ALARM LATCH"; value: gpsdoModel.alarmText
+                    label: "ALARM LATCH (TIK=WISSEN)"; value: gpsdoModel.alarmText
+                    tappable: true
+                    onTapped: gpsdoModel.clearFllAlarm()
                 }
             }
 

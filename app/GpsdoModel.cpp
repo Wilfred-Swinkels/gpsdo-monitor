@@ -19,10 +19,20 @@ GpsdoModel::GpsdoModel(QObject *parent) : QObject(parent) {
 }
 
 void GpsdoModel::attachFllLink(FllLink *link) {
+    m_fllLink = link; // zie clearFllAlarm()
     connect(link, &FllLink::statusUpdated, this, &GpsdoModel::onFllStatus);
     connect(link, &FllLink::lockAcquired, this, &GpsdoModel::lockAcquired);
     connect(link, &FllLink::lockLost, this, &GpsdoModel::lockLost);
     connect(link, &FllLink::rawLineReceived, this, &GpsdoModel::onRawFllLine);
+}
+
+void GpsdoModel::clearFllAlarm() {
+    if (!m_fllLink)
+        return;
+    // Zie de toelichting bij de declaratie in GpsdoModel.h: "A" wist alleen
+    // de weergave-vlag op de VE2ZAZ, geen effect op DAC/regellus.
+    m_fllLink->sendCommand(QStringLiteral("A"));
+    qInfo().noquote() << "Alarm latch handmatig gewist via UI ('A' naar VE2ZAZ gestuurd).";
 }
 
 void GpsdoModel::attachGpsLink(GpsLink *link) {
