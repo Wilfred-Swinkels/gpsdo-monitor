@@ -58,6 +58,12 @@ public:
     enum class Phase { Acquisition, SteadyState };
     Phase phase() const { return m_phase; }
 
+    // Publiek gemaakt (18-08-2026) voor GpsdoModel::clearFllAlarm(): stuurt
+    // een los VE2ZAZ-commando (bv. "A" om de alarm-latch te wissen). Was al
+    // intern in gebruik door beginAcquisitionPhase() ("E"/"A"); dit is de
+    // eerste keer dat iets buiten FllLink zelf een commando stuurt.
+    void sendCommand(const QString &cmd);
+
 signals:
     void statusUpdated(const FllStatus &status);
     void lockAcquired();   // vuurt precies één keer: de EERSTE bevestigde lock
@@ -79,7 +85,6 @@ private slots:
     void onReadyRead();
 
 private:
-    void sendCommand(const QString &cmd);
     void beginAcquisitionPhase();
     void switchToSteadyStatePhase();
     void handleLine(const QByteArray &line);

@@ -138,18 +138,32 @@ void GpsdoModel::onFllStatus(const FllStatus &status) {
         // middelen met acquisitie-ruis). Bewust VOOR pushAccHistoryPoint()
         // bijgewerkt, zodat het "avg"-veld van het zo-meteen gepushte punt
         // deze sample al meetelt i.p.v. een sample achterloopt.
+        //
+        // Bugfix (18-08-2026, gemeld door Wilfred: "spikes van de
+        // holdover" in de nauwkeurigheid-trendgrafiek). `pushAccHistoryPoint()`
+        // stond hieronder ONVOORWAARDELIJK voor elke geldige statusregel,
+        // dus ook tijdens Unlocked/Holdover — die punten kregen dan wel geen
+        // "avg"-veld (avgHistoryPoints() in AccuracyTrendPage.qml filtert
+        // die er terecht uit voor de grafieklijn zelf), MAAR de rauwe "v"
+        // van diezelfde punten werd nog wél meegeteld door de
+        // "GEM. IN VENSTER"/"SINDS LOCK"/"NU (16S)"-uitlezingen bovenaan de
+        // pagina (`avgInWindow()`/`avgSinceLock()`/`latestValue()` in
+        // AccuracyTrendPage.qml lezen gewoon `.v` van ALLE punten in hun
+        // venster, zonder op een "avg"-veld te filteren) — vandaar de
+        // storende sprongen. Gefixt door hier simpelweg helemaal geen punt
+        // meer te pushen buiten een "L"-periode, i.p.v. per-uitlezing te
+        // gaan filteren op meerdere plekken in QML.
         if (status.state == QLatin1Char('L')) {
             if (m_avgAccCount == 0)
                 m_avgAccWindowStartEpoch = QDateTime::currentMSecsSinceEpoch() / 1000.0;
             m_avgAccSum += computeAccuracyValue();
             ++m_avgAccCount;
+            pushAccHistoryPoint();
         } else {
             m_avgAccSum = 0.0;
             m_avgAccCount = 0;
             m_avgAccWindowStartEpoch = 0.0;
         }
-
-        pushAccHistoryPoint();
     }
 }
 
