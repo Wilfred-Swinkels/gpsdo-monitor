@@ -208,44 +208,6 @@ Item {
             }
         }
 
-        // --- Lampspanning-veroudering-strip ---------------------------------
-        // Per ontwerp: laatste 1x/uur-sample + trend (V/dag), losstaand van
-        // de live lampspanning die ook in de grid hieronder staat. Sparkline/
-        // trendcijfer/ringbuffer zijn nog niet gebouwd (staat in Volgende
-        // stap) — voorlopig alleen de placeholder-tekst.
-        Rectangle {
-            id: accStrip2
-            anchors.top: accStrip1.bottom
-            anchors.topMargin: 6 * page.uiScale
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.margins: 10 * page.uiScale
-            height: 88 * page.uiScale
-            radius: 6 * page.uiScale
-            color: page.colTile2
-
-            Text {
-                anchors.left: parent.left
-                anchors.leftMargin: 16 * page.uiScale
-                anchors.right: parent.right
-                anchors.rightMargin: 90 * page.uiScale
-                anchors.verticalCenter: parent.verticalCenter
-                elide: Text.ElideRight
-                text: "Lampspanning — veroudering"
-                color: page.colInkDim
-                font.pixelSize: 16 * page.uiScale
-            }
-            Text {
-                anchors.right: parent.right
-                anchors.rightMargin: 16 * page.uiScale
-                anchors.verticalCenter: parent.verticalCenter
-                text: "—"
-                color: page.colInkDim
-                font.family: "monospace"
-                font.pixelSize: 26 * page.uiScale
-            }
-        }
-
         // --- Grid: lampspanning, xtal-spanning, sats gebruikt, SNR sats, ---
         //     fix-type, DAC-waarde (vaste volgorde, zie boven) + een 7e,
         //     volle-breedte tegel "Base plate" (TSic 506F-temperatuur, op
@@ -253,9 +215,18 @@ Item {
         //     ruimte te maken — elke tegel wordt daardoor iets lager, maar
         //     StatTile blijft leesbaar dankzij de label/waarde-keten (zie
         //     StatTile.qml).
+        //
+        // Bugfix (24-08-2026, op verzoek van Wilfred): de lampspanning-
+        // veroudering-strip die hier stond is verwijderd (was toch nog
+        // altijd de "—"-placeholder, sparkline/trendcijfer waren nooit
+        // gebouwd — zie "Volgende stap"). Grid hangt nu rechtstreeks onder
+        // accStrip1 i.p.v. onder de verwijderde strip; tileHeight hierboven
+        // is een berekening (`(height - 3*tileSpacing) / 4`), dus de 7
+        // resterende tegels worden vanzelf evenredig hoger — geen vaste
+        // waarden om aan te passen.
         Item {
             id: grid
-            anchors.top: accStrip2.bottom
+            anchors.top: accStrip1.bottom
             anchors.topMargin: 8 * page.uiScale
             anchors.left: parent.left
             anchors.right: parent.right
