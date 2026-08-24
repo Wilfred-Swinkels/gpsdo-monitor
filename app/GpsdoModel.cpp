@@ -365,8 +365,30 @@ void GpsdoModel::pushAccHistoryPoint() {
     // alleen aanwezig tijdens een ononderbroken "L"-periode, want buiten
     // lock is er geen zinnig gemiddelde. AccuracyTrendPage.qml plot deze
     // reeks i.p.v. de rauwe/gekwantiseerde "v"-reeks hierboven.
+    //
+    // Bugfix (24-08-2026, gemeld door Wilfred: een exact "0.00" gemiddelde
+    // "ziet er ook uit als spikes"). AccuracyTrendPage.qml's TrendChart
+    // tekent op een logaritmische Y-as (yFracLog() in TrendChart.qml) en
+    // klemt |v| daarvoor altijd op z'n minimum yMinLog (1e-11) — logisch,
+    // want log(0) bestaat niet. Voor een écht 0,0 gemiddelde (met name
+    // vroeg in een lock-periode heel gewoon: bij weinig samples is de kans
+    // groot dat de som van de gekwantiseerde instant-waarden toevallig
+    // precies op nul uitkomt) betekent dat: het punt wordt op de bodem van
+    // de grafiek getekend, wat middenin een verder vloeiend dalende reeks
+    // als een storende duik/piek oogt — hetzelfde symptoom als de eerdere
+    // holdover-spikes, alleen nu veroorzaakt door de log-schaal zelf i.p.v.
+    // door niet-gelockte data. Gefixt door zo'n exact nul gemiddelde
+    // simpelweg niet als "avg"-veld mee te geven — avgHistoryPoints() in
+    // AccuracyTrendPage.qml filtert punten zonder "avg" toch al weg (zelfde
+    // mechanisme als de vorige bugfix), dus de grafieklijn springt dan
+    // gewoon over dit punt heen i.p.v. naar de bodem te duiken. Het lopend
+    // gemiddelde zelf (m_avgAccSum/m_avgAccCount hierboven) blijft gewoon
+    // meetellen — dit raakt alleen wat er in de grafiek terechtkomt.
     if (m_avgAccCount > 0) {
-        point.insert(QStringLiteral("avg"), computeAccuracyAvgValue());
+        const double avg = computeAccuracyAvgValue();
+        if (avg != 0.0) {
+            point.insert(QStringLiteral("avg"), avg);
+        }
     }
     m_accHistory.append(point);
 
