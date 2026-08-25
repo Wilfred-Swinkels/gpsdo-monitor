@@ -276,8 +276,24 @@ private:
     // is) — pushLampHistoryPoint() slaat het wegschrijven dan gewoon over.
     QString m_lampHistoryFilePath;
 
+    // Plausibiliteitsfilter tegen ZACwire-framing-fouten die de pariteitsbit
+    // niet vangt (zie onTsicTemperature() in de .cpp voor de volledige
+    // toelichting/bronnen). Ruim boven wat de "Base plate"-temperatuur
+    // (thermische massa: de LPRO-101-behuizing) in werkelijkheid ooit zou
+    // kunnen doen, dus raakt normale, langzame drift niet.
+    static constexpr double kMaxTempChangeRateCPerSec = 3.0;
+
     bool m_hasTsicData = false;
+    // m_lastTempC is per constructie altijd de laatst GEACCEPTEERDE waarde
+    // (zie onTsicTemperature()'s plausibiliteitsfilter in de .cpp) — een
+    // verworpen sample overschrijft 'm nooit, dus dit dient meteen ook als
+    // referentiewaarde voor de volgende sprong-check, zonder apart veld.
     double m_lastTempC = 0.0;
+    // Epoch (seconden) van de laatst GEACCEPTEERDE temperatuursample —
+    // referentie-tijdstip voor de sprong-snelheid (°C/s) in het
+    // plausibiliteitsfilter, zie onTsicTemperature() in de .cpp.
+    // 0 = nog geen enkele sample geaccepteerd.
+    double m_lastTempAcceptEpoch = 0.0;
     QVariantList m_tempHistory;
     // Epoch (seconden) van de laatst GEPUSHTE tempHistory-punt — throttle
     // voor pushTempHistoryPoint(), zie .cpp. 0 = nog nooit gepusht.

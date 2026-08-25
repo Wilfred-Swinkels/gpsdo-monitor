@@ -204,9 +204,59 @@ void GpsdoModel::onRawFllLine(const QByteArray &line) {
     emit rawFllLineChanged();
 }
 
+// Bugfix (24-08-2026, gemeld door Wilfred: een uitlezing van -3,5°C, "dat is
+// absoluut onmogelijk" op kamertemperatuur). Onderzocht met bronnen erbij
+// (IST AG's officiële ZACwire-appnote, en de referentie-implementaties
+// grillbaer/python-tsic en lebuni/ZACwire-Library — zie de projectbrief voor
+// de volledige vergelijking): de bit-drempel (1,0×Tstrobe, sinds de vorige
+// bugfix), de pakket-samenstelling (hoge_byte*256+lage_byte) en de
+// TSic-506-formule ((ruw/2047)*70-10) in Tsic506Driver.cpp bleken al exact
+// overeen te komen met beide referenties — geen fout gevonden in de
+// decodering zelf.
+//
+// De échte oorzaak: de pariteitscontrole in Tsic506Driver::onByteComplete()
+// is een klassieke even-pariteitsbit, en IST AG's eigen appnote zegt daar
+// expliciet over: "intended for use ... in a noisy environment" maar vangt
+// per definitie alleen een ONEVEN aantal bitfouten in een byte — bij een
+// (zeldzame, maar bij een niet-afgeschermde eendraadsverbinding vlak naast
+// een 24V/1,7A Rb-fysicapakket beslist niet ondenkbare) storing die een EVEN
+// aantal bits omklapt, glipt een compleet verkeerde-maar-toch-pariteits-
+// geldige waarde er ongemerkt doorheen. lebuni's ZACwire-Library (een veel-
+// gebruikte Arduino-referentie voor dezelfde sensorfamilie) lost exact dit
+// probleem daarom NIET met een sterkere checksum op, maar met een
+// plausibiliteits-/uitschieterfilter op basis van maximale sprongsnelheid
+// (hun `maxChangeRate`, default 10°C/s: bij overschrijding wordt de vorige
+// geaccepteerde waarde aangehouden i.p.v. de nieuwe). Dat patroon hier
+// overgenomen: een baseplate-temperatuur bij een Rb-oscillator heeft een
+// grote thermische massa en kan onmogelijk in een fractie van een seconde
+// tientallen graden springen, dus zo'n sprong is zelf al een betrouwbaarder
+// "dit frame is corrupt"-signaal dan de pariteitsbit alleen.
 void GpsdoModel::onTsicTemperature(double celsius, quint16 /*rawValue*/) {
+    const double epoch = QDateTime::currentMSecsSinceEpoch() / 1000.0;
+
+    if (m_hasTsicData) {
+        const double dt = epoch - m_lastTempAcceptEpoch;
+        if (dt > 0.0) {
+            const double rate = std::abs(celsius - m_lastTempC) / dt;
+            if (rate > kMaxTempChangeRateCPerSec) {
+                qWarning().noquote() << QStringLiteral(
+                    "TSic 506F: implausibele sprong genegeerd (%1°C -> %2°C in "
+                    "%3s = %4°C/s, grens %5°C/s) — waarschijnlijk een ZACwire-"
+                    "framing-fout die de pariteitsbit niet ving. Laatste "
+                    "geaccepteerde waarde blijft op het display staan.")
+                    .arg(m_lastTempC, 0, 'f', 2)
+                    .arg(celsius, 0, 'f', 2)
+                    .arg(dt, 0, 'f', 3)
+                    .arg(rate, 0, 'f', 2)
+                    .arg(kMaxTempChangeRateCPerSec, 0, 'f', 1);
+                return; // laatste geaccepteerde waarde/tijdstip blijven ongewijzigd
+            }
+        }
+    }
+
     m_hasTsicData = true;
     m_lastTempC = celsius;
+    m_lastTempAcceptEpoch = epoch;
     emit tsicChanged();
     pushTempHistoryPoint(celsius);
 }
