@@ -283,6 +283,21 @@ private:
     // kunnen doen, dus raakt normale, langzame drift niet.
     static constexpr double kMaxTempChangeRateCPerSec = 3.0;
 
+    // Ondergrens voor dt in de sprong-snelheidsberekening (zie
+    // onTsicTemperature() in de .cpp): temperatureRead() komt binnen via
+    // een queued cross-thread-verbinding (pigpio-callbackthread -> GUI-
+    // thread). Als de GUI-thread even vastzit (bv. door QML-rendering),
+    // worden meerdere al lang geleden verzonden signalen gebundeld
+    // afgeleverd — met maar een paar ms tussen de slot-aanroepen, terwijl
+    // de onderliggende metingen in werkelijkheid ~100ms (10Hz) uit elkaar
+    // lagen. Zonder ondergrens levert dat een kunstmatig piepklein dt op,
+    // wat een volkomen normale sprong toch over kMaxTempChangeRateCPerSec
+    // heen duwt — empirisch waargenomen (03-09-2026): een sprong van
+    // 24.88°C naar 24.91°C werd afgekeurd omdat dt maar 0.002s was. Ruim
+    // onder de nominale 100ms-sample-interval, zodat echte back-to-back
+    // metingen niet geraakt worden.
+    static constexpr double kMinTempSampleIntervalS = 0.05;
+
     bool m_hasTsicData = false;
     // m_lastTempC is per constructie altijd de laatst GEACCEPTEERDE waarde
     // (zie onTsicTemperature()'s plausibiliteitsfilter in de .cpp) — een

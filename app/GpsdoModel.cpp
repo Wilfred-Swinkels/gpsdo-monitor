@@ -13,6 +13,7 @@
 #include <QFileInfo>
 #include <QDir>
 #include <QDebug>
+#include <algorithm>
 #include <cmath>
 
 GpsdoModel::GpsdoModel(QObject *parent) : QObject(parent) {
@@ -235,22 +236,24 @@ void GpsdoModel::onTsicTemperature(double celsius, quint16 /*rawValue*/) {
     const double epoch = QDateTime::currentMSecsSinceEpoch() / 1000.0;
 
     if (m_hasTsicData) {
-        const double dt = epoch - m_lastTempAcceptEpoch;
-        if (dt > 0.0) {
-            const double rate = std::abs(celsius - m_lastTempC) / dt;
-            if (rate > kMaxTempChangeRateCPerSec) {
-                qWarning().noquote() << QStringLiteral(
-                    "TSic 506F: implausibele sprong genegeerd (%1°C -> %2°C in "
-                    "%3s = %4°C/s, grens %5°C/s) — waarschijnlijk een ZACwire-"
-                    "framing-fout die de pariteitsbit niet ving. Laatste "
-                    "geaccepteerde waarde blijft op het display staan.")
-                    .arg(m_lastTempC, 0, 'f', 2)
-                    .arg(celsius, 0, 'f', 2)
-                    .arg(dt, 0, 'f', 3)
-                    .arg(rate, 0, 'f', 2)
-                    .arg(kMaxTempChangeRateCPerSec, 0, 'f', 1);
-                return; // laatste geaccepteerde waarde/tijdstip blijven ongewijzigd
-            }
+        // Ondergrens op dt (zie kMinTempSampleIntervalS in de .h): voorkomt
+        // dat gebundeld/vertraagd afgeleverde queued signalen (GUI-thread
+        // even bezig met QML-rendering) een kunstmatig piepklein dt geven,
+        // wat anders een volkomen normale sprong onterecht zou afkeuren.
+        const double dt = std::max(epoch - m_lastTempAcceptEpoch, kMinTempSampleIntervalS);
+        const double rate = std::abs(celsius - m_lastTempC) / dt;
+        if (rate > kMaxTempChangeRateCPerSec) {
+            qWarning().noquote() << QStringLiteral(
+                "TSic 506F: implausibele sprong genegeerd (%1°C -> %2°C in "
+                "%3s = %4°C/s, grens %5°C/s) — waarschijnlijk een ZACwire-"
+                "framing-fout die de pariteitsbit niet ving. Laatste "
+                "geaccepteerde waarde blijft op het display staan.")
+                .arg(m_lastTempC, 0, 'f', 2)
+                .arg(celsius, 0, 'f', 2)
+                .arg(dt, 0, 'f', 3)
+                .arg(rate, 0, 'f', 2)
+                .arg(kMaxTempChangeRateCPerSec, 0, 'f', 1);
+            return; // laatste geaccepteerde waarde/tijdstip blijven ongewijzigd
         }
     }
 
