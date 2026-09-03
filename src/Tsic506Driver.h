@@ -143,6 +143,22 @@ public:
     void start(int gpioPin);
     void stop();
 
+    // pause()/resume() (03-09-2026): schakelt ALLEEN de pigpio-edge-callback
+    // uit/in, zonder de PigpioGuard-referentie los te laten (dat blijft aan
+    // start()/stop() voorbehouden) — bedoeld voor GpsdoModel's opportunis-
+    // tische sample-scheduler: de TSic hoeft geen 10Hz continu gelezen te
+    // worden, en de ZACwire-decodering blijkt betrouwbaarder buiten de
+    // FLL-/GPS-seriële-RX-bursts om (zie de projectbrief voor de analyse: de
+    // 631 pariteitsfouten/378-buiten-bereik in 75s met --fll+--gps actief,
+    // tegen 0 fouten in 75s met alleen --tsic+--bite). Door normaal
+    // gepauzeerd te blijven en alleen kort te luisteren buiten die bursts
+    // om, wordt de kans op overlap met een burst geminimaliseerd i.p.v.
+    // geprobeerd te worden opgelost op scheduling-niveau. resetFrameState()
+    // wordt bij beide aangeroepen zodat een halverwege onderbroken frame
+    // nooit blijft hangen over een pauze heen.
+    void pause();
+    void resume();
+
 signals:
     // celsius = omgerekende temperatuur via de TSic-506F-specifieke
     // formule (zie bovenaan dit bestand). rawValue = ruwe 11-bit waarde

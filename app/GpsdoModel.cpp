@@ -60,7 +60,17 @@ void GpsdoModel::attachGpsLink(GpsLink *link) {
 }
 
 void GpsdoModel::attachTsic506(Tsic506Driver *driver) {
+    m_tsicDriver = driver; // zie de scheduler-toelichting bij m_tsicDriver in de .h
     connect(driver, &Tsic506Driver::temperatureRead, this, &GpsdoModel::onTsicTemperature);
+
+    // GEEN pause() hier: attachTsic506() wordt in main.cpp vóór
+    // tsicDriver.start() aangeroepen, dus pause() zou hier nog een no-op
+    // zijn (m_pigpioReady staat pas na start() op true) — zie de eerste-
+    // tick-afhandeling in onTsicScheduleTick() voor waar het "begin
+    // gepauzeerd"-moment daadwerkelijk gebeurt, onafhankelijk van die
+    // aanroepvolgorde.
+    connect(&m_tsicScheduleTimer, &QTimer::timeout, this, &GpsdoModel::onTsicScheduleTick);
+    m_tsicScheduleTimer.start(100);
 }
 
 void GpsdoModel::attachAdc(Mcp3426Adc *adc) {
@@ -186,6 +196,11 @@ void GpsdoModel::onFllStatus(const FllStatus &status) {
 }
 
 void GpsdoModel::onGpsFix(const GpsFix &fix) {
+    // Tevens de activiteitsreferentie voor de TSic-sample-scheduler (zie
+    // m_lastGpsActivityEpoch in de .h) — fixUpdated vuurt aan het eind van
+    // elke ~1Hz GPS-NAV-cyclus, dus dit markeert "net een seriële burst
+    // gehad" zodat onTsicScheduleTick() daar even bij vandaan blijft.
+    m_lastGpsActivityEpoch = QDateTime::currentMSecsSinceEpoch() / 1000.0;
     m_gpsFix = fix;
     emit gpsChanged();
 }
@@ -201,8 +216,58 @@ void GpsdoModel::onSurveyIn(const SurveyInStatus &status) {
 }
 
 void GpsdoModel::onRawFllLine(const QByteArray &line) {
+    // Activiteitsreferentie voor de TSic-sample-scheduler, zie onGpsFix()
+    // hierboven — FLL stuurt maar ~1x/16s, maar diezelfde marge geldt.
+    m_lastFllActivityEpoch = QDateTime::currentMSecsSinceEpoch() / 1000.0;
     m_rawFllLine = QString::fromLatin1(line).trimmed();
     emit rawFllLineChanged();
+}
+
+// TSic-sample-scheduler (03-09-2026): zie de toelichting bij m_tsicDriver
+// e.a. in de .h. Draait op een timer i.p.v. continu te luisteren — probeert
+// alleen te resume()n als er al kTsicSampleIntervalS verstreken is sinds de
+// laatst geaccepteerde meting (of er nog nooit een was) EN het minstens
+// kTsicQuietMarginS geleden is sinds de laatste FLL/GPS-seriële-activiteit.
+void GpsdoModel::onTsicScheduleTick() {
+    if (!m_tsicDriver || m_tsicListening)
+        return;
+
+    // Eerste tick ná Tsic506Driver::start(): de driver luistert op dit punt
+    // nog continu (start() registreert de callback direct, zie
+    // attachTsic506() hierboven voor waarom pause() daar nog niet kon).
+    // Pauzeer 'm hier voor het eerst en wacht op de eerstvolgende tick om
+    // daadwerkelijk een poging te wagen — voorkomt dat deze tick zowel
+    // pauzeert als meteen weer resume()t.
+    if (!m_tsicSchedulerPrimed) {
+        m_tsicSchedulerPrimed = true;
+        m_tsicDriver->pause();
+        return;
+    }
+
+    const double epoch = QDateTime::currentMSecsSinceEpoch() / 1000.0;
+    if (m_hasTsicData && (epoch - m_lastTempAcceptEpoch) < kTsicSampleIntervalS)
+        return;
+    if ((epoch - m_lastFllActivityEpoch) < kTsicQuietMarginS)
+        return;
+    if ((epoch - m_lastGpsActivityEpoch) < kTsicQuietMarginS)
+        return;
+
+    m_tsicListening = true;
+    m_tsicDriver->resume();
+    QTimer::singleShot(kTsicListenTimeoutMs, this, &GpsdoModel::onTsicListenTimeout);
+}
+
+// Vuurt kTsicListenTimeoutMs na elke resume()-poging. Als er in die tijd
+// een geldige meting is geaccepteerd, heeft onTsicTemperature() m_tsic-
+// Listening al op false gezet en pause() al aangeroepen — dan is dit een
+// no-op. Anders: geef deze poging op (bv. de quiet-window bleek toch niet
+// quiet genoeg), pauzeer, en probeer het bij de volgende tick opnieuw.
+void GpsdoModel::onTsicListenTimeout() {
+    if (!m_tsicListening)
+        return;
+    m_tsicListening = false;
+    if (m_tsicDriver)
+        m_tsicDriver->pause();
 }
 
 // Bugfix (24-08-2026, gemeld door Wilfred: een uitlezing van -3,5°C, "dat is
@@ -242,26 +307,49 @@ void GpsdoModel::onTsicTemperature(double celsius, quint16 /*rawValue*/) {
         // wat anders een volkomen normale sprong onterecht zou afkeuren.
         const double dt = std::max(epoch - m_lastTempAcceptEpoch, kMinTempSampleIntervalS);
         const double rate = std::abs(celsius - m_lastTempC) / dt;
-        if (rate > kMaxTempChangeRateCPerSec) {
+        if (rate > kMaxTempChangeRateCPerSec && m_tsicRejectStreak < kMaxTsicRejectStreak) {
+            ++m_tsicRejectStreak;
             qWarning().noquote() << QStringLiteral(
                 "TSic 506F: implausibele sprong genegeerd (%1°C -> %2°C in "
-                "%3s = %4°C/s, grens %5°C/s) — waarschijnlijk een ZACwire-"
-                "framing-fout die de pariteitsbit niet ving. Laatste "
-                "geaccepteerde waarde blijft op het display staan.")
+                "%3s = %4°C/s, grens %5°C/s, %6/%7 op rij) — waarschijnlijk "
+                "een ZACwire-framing-fout die de pariteitsbit niet ving. "
+                "Laatste geaccepteerde waarde blijft op het display staan.")
                 .arg(m_lastTempC, 0, 'f', 2)
                 .arg(celsius, 0, 'f', 2)
                 .arg(dt, 0, 'f', 3)
                 .arg(rate, 0, 'f', 2)
-                .arg(kMaxTempChangeRateCPerSec, 0, 'f', 1);
+                .arg(kMaxTempChangeRateCPerSec, 0, 'f', 1)
+                .arg(m_tsicRejectStreak)
+                .arg(kMaxTsicRejectStreak);
             return; // laatste geaccepteerde waarde/tijdstip blijven ongewijzigd
+        }
+        if (m_tsicRejectStreak >= kMaxTsicRejectStreak) {
+            qWarning().noquote() << QStringLiteral(
+                "TSic 506F: %1 sprongen op rij genegeerd — baseline was "
+                "waarschijnlijk zelf corrupt, %2°C geaccepteerd als nieuwe "
+                "referentie ondanks sprongsnelheid.")
+                .arg(m_tsicRejectStreak)
+                .arg(celsius, 0, 'f', 2);
         }
     }
 
+    m_tsicRejectStreak = 0;
     m_hasTsicData = true;
     m_lastTempC = celsius;
     m_lastTempAcceptEpoch = epoch;
+    qInfo().noquote() << QStringLiteral("TSic 506F: %1°C geaccepteerd.").arg(celsius, 0, 'f', 2);
     emit tsicChanged();
     pushTempHistoryPoint(celsius);
+
+    // Scheduler (zie onTsicScheduleTick()): deze poging is geslaagd, meteen
+    // weer pauzeren i.p.v. te wachten op de kTsicListenTimeoutMs-watchdog —
+    // hoe korter het luistervenster, hoe kleiner de kans om alsnog een
+    // FLL-/GPS-burst te raken.
+    if (m_tsicListening) {
+        m_tsicListening = false;
+        if (m_tsicDriver)
+            m_tsicDriver->pause();
+    }
 }
 
 // channelName is "lamp" of "xtal" — zie de ChannelConfig::name-toewijzing

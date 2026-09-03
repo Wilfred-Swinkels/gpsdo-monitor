@@ -83,6 +83,22 @@ void Tsic506Driver::start(int gpioPin) {
     gpioSetWatchdog(m_gpioPin, kWatchdogTimeoutMs);
 }
 
+void Tsic506Driver::pause() {
+    if (!m_pigpioReady)
+        return;
+    gpioSetWatchdog(m_gpioPin, 0);
+    gpioSetAlertFuncEx(m_gpioPin, nullptr, nullptr);
+    resetFrameState();
+}
+
+void Tsic506Driver::resume() {
+    if (!m_pigpioReady)
+        return;
+    resetFrameState();
+    gpioSetAlertFuncEx(m_gpioPin, &Tsic506Driver::isrTrampoline, this);
+    gpioSetWatchdog(m_gpioPin, kWatchdogTimeoutMs);
+}
+
 void Tsic506Driver::stop() {
     if (m_pigpioReady) {
         gpioSetWatchdog(m_gpioPin, 0);

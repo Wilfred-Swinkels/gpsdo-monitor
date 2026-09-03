@@ -18,6 +18,7 @@
 #include <QList>
 #include <QVariantList>
 #include <QVariantMap>
+#include <QTimer>
 
 #include "FllLink.h"
 #include "GpsLink.h"
@@ -233,6 +234,8 @@ private slots:
     void onTsicTemperature(double celsius, quint16 rawValue);
     void onAdcVoltage(const QString &channelName, double voltage, qint16 rawCode);
     void onBiteLockChanged(bool locked);
+    void onTsicScheduleTick();
+    void onTsicListenTimeout();
 
 private:
     double computeAccuracyValue() const; // Δf/f als kommagetal, uit m_fllStatus
@@ -245,6 +248,32 @@ private:
     // sturen — geen eigendom (GpsdoModel bezit deze pointer niet), en verder
     // puur read-only/vertaal-gebruik zoals de rest van deze klasse.
     FllLink *m_fllLink = nullptr;
+
+    // Opportunistische TSic-sample-scheduler (03-09-2026, Wilfreds voorstel
+    // n.a.v. de projectbrief-analyse: 631 pariteitsfouten/378-buiten-bereik
+    // in 75s ZACwire-decodering met --fll+--gps actief, tegen 0 fouten in
+    // 75s met alleen --tsic+--bite — de FLL-/GPS-seriële-RX-bursts zijn de
+    // aannemelijke oorzaak, niet de sensor/bekabeling zelf). In plaats van
+    // continu (10Hz) te luisteren en corrupte frames achteraf te filteren,
+    // blijft Tsic506Driver normaal gepauzeerd (zie pause()/resume() in
+    // Tsic506Driver.h) en probeert onTsicScheduleTick() alleen een meting
+    // wanneer het al minstens kTsicQuietMarginS geleden is sinds de laatste
+    // FLL- (rawLineReceived, ~1x/16s) of GPS-activiteit (fixUpdated, ~1Hz).
+    // Wilfred noemde zelf dat 10Hz toch niet nodig is (grote thermische
+    // massa bij de Rb-bron) — kTsicSampleIntervalS houdt de pogingen
+    // sowieso al schaars, los van de quiet-check.
+    Tsic506Driver *m_tsicDriver = nullptr; // geen eigendom, zie m_fllLink hierboven
+    QTimer m_tsicScheduleTimer;
+    bool m_tsicListening = false;
+    // true zodra onTsicScheduleTick() de driver voor het eerst gepauzeerd
+    // heeft — kan pas ná Tsic506Driver::start() (zie attachTsic506() in de
+    // .cpp voor waarom dat niet meteen bij het koppelen kan gebeuren).
+    bool m_tsicSchedulerPrimed = false;
+    double m_lastFllActivityEpoch = 0.0;
+    double m_lastGpsActivityEpoch = 0.0;
+    static constexpr double kTsicSampleIntervalS = 2.0;   // hoe vaak een poging starten
+    static constexpr double kTsicQuietMarginS = 0.15;     // rust vereist sinds laatste FLL/GPS-activiteit
+    static constexpr int kTsicListenTimeoutMs = 400;       // opgeven en later opnieuw proberen als dit verstrijkt zonder geldige meting
 
     FllStatus m_fllStatus;
     GpsFix m_gpsFix;
@@ -298,7 +327,22 @@ private:
     // metingen niet geraakt worden.
     static constexpr double kMinTempSampleIntervalS = 0.05;
 
+    // Noodrem tegen een permanent vastzittende foute baseline (zie
+    // onTsicTemperature() in de .cpp): als m_lastTempC ooit zelf een
+    // corrupte-maar-toevallig-pariteitsgeldige waarde was (bv. tijdens een
+    // EMI-uitbarsting), wordt elke daaropvolgende ECHTE meting tot in
+    // lengte van dagen afgewezen — de sprong terug naar de werkelijke
+    // temperatuur is zelf ook "te snel". Waargenomen op echte hardware
+    // (03-09-2026): display bleef op -10°C hangen tot een herstart. Na dit
+    // aantal opeenvolgende afwijzingen wordt de eerstvolgende meting
+    // ongeacht sprongsnelheid geaccepteerd als nieuwe baseline, zodat een
+    // herstart niet meer de enige uitweg is.
+    static constexpr int kMaxTsicRejectStreak = 5;
+
     bool m_hasTsicData = false;
+    // Aantal opeenvolgende door het plausibiliteitsfilter afgewezen
+    // metingen sinds de laatst geaccepteerde — zie kMaxTsicRejectStreak.
+    int m_tsicRejectStreak = 0;
     // m_lastTempC is per constructie altijd de laatst GEACCEPTEERDE waarde
     // (zie onTsicTemperature()'s plausibiliteitsfilter in de .cpp) — een
     // verworpen sample overschrijft 'm nooit, dus dit dient meteen ook als
