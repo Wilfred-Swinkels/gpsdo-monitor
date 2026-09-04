@@ -11,10 +11,21 @@ uitgebreide projectoverzicht (Claude Project "GPSDRBO").
 
 De kernlogica voor de seriële link naar de VE2ZAZ FLL-controller en de
 UBX-link naar de u-blox LEA-5T GPS zijn tegen echte hardware geverifieerd.
-Er is nu ook een eerste echt QML-scherm (Overview-pagina, LCARS-stijl,
-720×720) bovenop die twee links. De I2C-ADC-driver (MCP3426) staat er
-klaar maar is nog niet bekabeld — Wilfred maakt nog de PCB — dus de
-lamp-/xtal-spanning op het scherm is voorlopig een placeholder ("—").
+De volledige UI staat er nu: **9 QML-schermen** (LCARS-stijl, 720×720,
+swipebaar) — Overview, Skyplot, FLL-state, GPS-fix, analoge klok, digitale
+klok, nauwkeurigheid-trend, lampveroudering-trend en temperatuur-trend.
+
+De TSic 506F-temperatuursensor (GPIO17) is tegen echte hardware
+geverifieerd, inclusief recente fixes voor valse temperatuur-sprong-
+afwijzingen bij geburste signalen en automatisch herstel bij een
+vastgelopen baseline. De BITE-lock-detect-driver (GPIO27, Efratom LPRO-101
+J1-pin 6, "Atomic lock"/"Warm-up") is klaar maar **nog niet empirisch tegen
+echte hardware getest**. De I2C-ADC-driver (MCP3426) staat er klaar maar is
+nog niet bekabeld — Wilfred maakt nog de PCB — dus de lamp-/xtal-spanning
+op het scherm is voorlopig een placeholder ("—").
+
+Recent toegevoegd: 180°-schermrotatie en een handmatige alarm-latch-reset
+(tik-functie op de FLL-statuspagina).
 
 ## Bouwen (op de Raspberry Pi)
 
@@ -72,16 +83,19 @@ Op de eigenlijke Pi-console (KMS/DRM, geen X/Wayland) draait `gpsdo_app` via
 het `eglfs`-platform-plugin, met de cursor uitgezet:
 
 ```sh
-QT_QPA_PLATFORM=eglfs QT_QPA_EGLFS_HIDECURSOR=1 ./build/gpsdo_app --fll /dev/ttyUSB0 --gps /dev/ttyACM0
+QT_QPA_PLATFORM=eglfs QT_QPA_EGLFS_HIDECURSOR=1 ./build/gpsdo_app \
+    --fll /dev/ttyUSB0 --gps /dev/ttyACM0 --tsic 17 --adc /dev/i2c-1 --bite 27
 ```
 
-Opent een 720×720 venster met de Overview-pagina: lock-status (LOCKED/
-UNLOCKED/HOLDOVER/DISABLED, kleurcodering zoals het LCARS-ontwerp),
-Δf/f-nauwkeurigheid, DAC-waarde, en een 2×3 grid met GPS-kerngetallen
-(sats gebruikt/zichtbaar, gemiddelde SNR, fix-type, HDOP) plus de FLL-
-status. `--fll` en `--gps` zijn allebei optioneel — laat je er een weg,
-dan blijft het bijbehorende deel van het scherm op "—" staan i.p.v. dat
-het programma crasht.
+Opent een 720×720 venster met de swipebare 9-pagina-UI: Overview
+(lock-status LOCKED/UNLOCKED/HOLDOVER/DISABLED met LCARS-kleurcodering,
+Δf/f-nauwkeurigheid, DAC-waarde, 2×3 GPS-grid), Skyplot, FLL-state,
+GPS-fix, analoge klok, digitale klok, nauwkeurigheid-trend,
+lampveroudering-trend en temperatuur-trend. `--fll`, `--gps`, `--tsic`,
+`--adc` en `--bite` zijn allemaal optioneel — laat je er een weg, dan
+blijft het bijbehorende deel van het scherm op "—" staan i.p.v. dat het
+programma crasht. `--tsic`/`--bite` vereisen root (pigpio praat
+rechtstreeks met `/dev/gpiomem`).
 
 **Kortere starter — `run.sh`** regelt bovenstaande `cd`+env-vars+commando in
 één keer (net als een DOS-batchbestand):
@@ -159,16 +173,18 @@ sudo systemctl start gpsdo-monitor # weer aanzetten als je klaar bent
 ./build/gpsdo_test_cli --gps /dev/ttyACM0
 ./build/gpsdo_test_cli --adc /dev/i2c-1
 sudo ./build/gpsdo_test_cli --tsic 17   # 17 = Wilfreds gekozen GPIO voor de TSic 506F
+sudo ./build/gpsdo_test_cli --bite 27   # 27 = BITE-lock-detect (Efratom LPRO-101 J1-pin 6)
 ./build/gpsdo_test_cli --fll /dev/ttyUSB0 --gps /dev/ttyACM0
 ```
 
-Print live de FLL-statusregels, GPS-fix/satellietdata, ADC-spanningen en/of
-TSic506-temperatuur naar stdout — handig om de bekabeling en drivers te
-verifiëren los van de UI. Welke `/dev/tty*` bij welk apparaat hoort: de
-VE2ZAZ (CH340-adapter) komt binnen als `/dev/ttyUSB0`, de u-blox LEA-5T
-heeft een eigen USB-interface en komt binnen als `/dev/ttyACM0` — anders
-even `dmesg | tail` na het inpluggen bekijken. `--tsic` heeft root nodig
-(pigpio praat rechtstreeks met `/dev/gpiomem`).
+Print live de FLL-statusregels, GPS-fix/satellietdata, ADC-spanningen,
+TSic506-temperatuur en/of BITE-lock-status naar stdout — handig om de
+bekabeling en drivers te verifiëren los van de UI. Welke `/dev/tty*` bij
+welk apparaat hoort: de VE2ZAZ (CH340-adapter) komt binnen als
+`/dev/ttyUSB0`, de u-blox LEA-5T heeft een eigen USB-interface en komt
+binnen als `/dev/ttyACM0` — anders even `dmesg | tail` na het inpluggen
+bekijken. `--tsic`/`--bite` hebben root nodig (pigpio praat rechtstreeks
+met `/dev/gpiomem`).
 
 ## Snel itereren
 
@@ -182,22 +198,67 @@ git pull && cmake --build build && ./run.sh
   (M02/S000A → M01/S0200) voor de VE2ZAZ GPS Std FLL-controller.
 - `src/GpsLink.h` / `src/GpsLink.cpp` — UBX-link naar de u-blox LEA-5T:
   NAV-SVINFO (skyplot, per-satelliet CN0), NAV-SOL + NAV-DOP (fix-type,
-  aantal satellieten, HDOP/PDOP).
+  aantal satellieten, HDOP/PDOP), plus GPS Time Mode (Survey-In/Fixed
+  Mode) voor `TimeModeSupervisor`.
 - `src/Mcp3426Adc.h` / `src/Mcp3426Adc.cpp` — I2C-driver voor de MCP3426
   ADC (lamp-/xtal-spanning van de LPRO-101), met stale-data-detectie. Nog
   niet bekabeld.
 - `src/Tsic506Driver.h` / `src/Tsic506Driver.cpp` — ZACwire-driver (via
-  pigpio, GPIO-edge-interrupts) voor de IST AG TSic 506F-temperatuursensor,
-  bedoeld om Δf/f-drift te correleren met omgevingstemperatuur bij de Rb-
-  bron. Nog niet bekabeld/getest tegen een echte sensor.
-- `src/main_test_cli.cpp` — CLI-smoke-test-programma, geen UI.
-- `app/GpsdoModel.h` / `app/GpsdoModel.cpp` — vertaallaag tussen FllLink/
-  GpsLink en de QML-UI (properties als `lockLabel`, `accuracyText`,
-  `satsUsed`, ...).
-- `app/main.cpp` — QGuiApplication + QQmlApplicationEngine, opent de
-  seriële links en laadt `qml/main.qml`.
+  pigpio, GPIO-edge-interrupts) voor de IST AG TSic 506F-temperatuursensor
+  (GPIO17), bedoeld om Δf/f-drift te correleren met omgevingstemperatuur
+  bij de Rb-bron. Tegen echte hardware geverifieerd, inclusief herstel bij
+  een vastgelopen baseline en filtering van valse sprong-afwijzingen door
+  geburste signalen.
+- `src/BiteLockDriver.h` / `src/BiteLockDriver.cpp` — pigpio-edge-driver
+  voor het BITE-lock-detect-signaal van de Efratom LPRO-101 (J1-pin 6,
+  GPIO27 via spanningsdeler): LOW = "Atomic lock", HIGH = "Warm-up". Nog
+  niet empirisch tegen echte hardware getest.
+- `src/PigpioGuard.h` / `src/PigpioGuard.cpp` — proces-breed, ref-geteld
+  beheer van pigpio's `gpioInitialise()`/`gpioTerminate()`, zodat
+  Tsic506Driver en BiteLockDriver (beide pigpio-gebruikers in hetzelfde
+  proces) elkaar niet per ongeluk afsluiten.
+- `src/main_test_cli.cpp` — CLI-smoke-test-programma (`--fll`, `--gps`,
+  `--adc`, `--tsic`, `--bite`), geen UI.
+- `app/GpsdoModel.h` / `app/GpsdoModel.cpp` — vertaallaag tussen
+  FllLink/GpsLink/Mcp3426Adc/Tsic506Driver/BiteLockDriver en de QML-UI
+  (properties als `lockLabel`, `accuracyText`, `satsUsed`, `alarmText`,
+  `accHistory`, ...), incl. de handmatige alarm-latch-reset
+  (`clearFllAlarm()`).
+- `app/TimeModeSupervisor.h` / `app/TimeModeSupervisor.cpp` — automatische
+  orkestratie boven op GpsLink's GPS Time Mode-functies: verifieert bij
+  elke app-start (zodra `--gps` is opgegeven) of de antenne is verplaatst,
+  zonder aparte CLI-vlag.
+- `app/main.cpp` — QGuiApplication + QQmlApplicationEngine, parst de
+  CLI-argumenten (`--fll`/`--gps`/`--tsic`/`--adc`/`--bite`/
+  `--reset-survey-in`/...), opent de links/drivers en laadt `qml/main.qml`.
 - `qml/main.qml` — LCARS-kaderwerk (header met klok, linkerrail, footer)
-  rond de pagina's.
-- `qml/OverviewPage.qml` — de Overview-pagina: lock-hero, accuracy-strip,
+  rond de 9 pagina's, met swipe-navigatie en 180°-schermrotatie.
+- `qml/OverviewPage.qml` — pagina 1: lock-hero, accuracy-strip,
   lamp-/xtal-placeholder, 2×3 stat-grid.
-- `qml/StatTile.qml` — herbruikbare label+waarde-tegel.
+- `qml/SkyplotPage.qml` — pagina 2: polair diagram van alle zichtbare
+  satellieten (NAV-SVINFO), gekleurd naar CN0, met sterrenbeelden-overlay.
+- `qml/FllStatePage.qml` — pagina 3: vier status-tiles
+  (Locked/Unlocked/Holdover/Disabled), 2×3-detailgrid, ruwe VE2ZAZ-regel.
+- `qml/GpsFixPage.qml` — pagina 4: fix type/HDOP/sats-tiles plus een
+  balkendiagram van de top-8 satellieten op CN0.
+- `qml/ChronoAnalogPage.qml` — pagina 5: analoge klok (Canvas), UTC/LOKAAL
+  aan weerszijden, stardate-regel.
+- `qml/ChronoDigitalPage.qml` — pagina 6: digitale klok, lokale tijd en UTC
+  boven elkaar, H/M/S-blokken met knipperende scheidingstekens.
+- `qml/AccuracyTrendPage.qml` — pagina 7: Δf/f-nauwkeurigheid-trend
+  (logaritmisch), zoombaar venster in minuten, plot van het lopend
+  gemiddelde uit `gpsdoModel.accHistory`.
+- `qml/LampAgingPage.qml` — pagina 8: lampspanning-veroudering (lineair,
+  zoom in dagen), los van de live Overview-waarde — wacht op de MCP3426.
+- `qml/TemperatureTrendPage.qml` — pagina 9: "Base plate"-temperatuur-trend
+  (TSic 506F), zelfde readout+zoom+chart-patroon als AccuracyTrendPage.
+- `qml/TrendChart.qml` — herbruikbare Canvas-trendgrafiek (log-Y en
+  lineair-Y) met raster, asaanduidingen en tooltip-op-tik/sleep.
+- `qml/DataTile.qml` — herbruikbare waarde-boven/label-onder-tegel voor
+  FLL-state/GPS-fix/nauwkeurigheid, incl. tappable-variant (alarm-reset).
+- `qml/StatTile.qml` — herbruikbare label+waarde-tegel (Overview-stijl).
+- `qml/ZoomToggle.qml` — herbruikbare tijdvenster-schakelaar voor de
+  trend-pagina's.
+- `qml/BackgroundGlow.qml` / `qml/StarField.qml` — decoratieve LCARS-
+  achtergrondelementen.
+- `qml/PageTitle.qml` — herbruikbare paginatitel-header.

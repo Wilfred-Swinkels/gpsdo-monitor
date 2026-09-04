@@ -9,6 +9,7 @@ CMakeCache.txt
 *.user
 .vscode/
 .idea/
+.claude/settings.local.json
 
 # Persistente runtime-data, geen broncode (zie GpsdoModel::loadLampHistory()).
 lamp_history.csv
