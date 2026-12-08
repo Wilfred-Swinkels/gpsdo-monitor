@@ -46,7 +46,7 @@ int main(int argc, char *argv[]) {
     parser.addHelpOption();
 
     QCommandLineOption fllOpt("fll", "Seriele poort naar de VE2ZAZ FLL-controller (bv. /dev/ttyUSB0)", "device");
-    QCommandLineOption gpsOpt("gps", "Seriele poort naar de u-blox LEA-5T (bv. /dev/ttyUSB1)", "device");
+    QCommandLineOption gpsOpt("gps", "Seriele poort naar de u-blox NEO-M8P (bv. /dev/serial0)", "device");
     QCommandLineOption adcOpt("adc", "I2C-device voor de MCP3426 (bv. /dev/i2c-1)", "device");
     QCommandLineOption adcAddrOpt("adc-addr", "I2C-adres van de MCP3426 in hex (default 0x68 = suffix A0)", "addr", "0x68");
     QCommandLineOption tsicOpt("tsic", "BCM-GPIO-nummer van de TSic 506F ZACwire-signaalpin (Wilfreds gekozen pin: 17)", "gpio", "17");
@@ -116,6 +116,14 @@ int main(int argc, char *argv[]) {
                                           .arg(s.usedInFix)
                                           .arg(s.unhealthy ? " UNHEALTHY" : "");
             }
+        });
+        QObject::connect(&gpsLink, &GpsLink::versionInfoReceived,
+                         [](const QString &sw, const QString &hw, const QStringList &ext) {
+            qInfo().noquote() << "GPS MON-VER:" << sw << hw << ext.join(QStringLiteral(" | "));
+        });
+        QObject::connect(&gpsLink, &GpsLink::surveyInUpdated, [](const SurveyInStatus &s) {
+            qInfo().noquote() << QStringLiteral("GPS survey-in: duur=%1s metingen=%2 geldig=%3 actief=%4")
+                                      .arg(s.durationSec).arg(s.observations).arg(s.valid).arg(s.active);
         });
         QObject::connect(&gpsLink, &GpsLink::errorOccurred, [](const QString &msg) {
             qWarning().noquote() << "GPS-fout:" << msg;

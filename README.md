@@ -9,8 +9,9 @@ uitgebreide projectoverzicht (Claude Project "GPSDRBO").
 
 ## Status
 
-De kernlogica voor de seriële link naar de VE2ZAZ FLL-controller en de
-UBX-link naar de u-blox LEA-5T GPS zijn tegen echte hardware geverifieerd.
+De seriële link naar de VE2ZAZ FLL-controller is tegen echte hardware
+geverifieerd. De UBX-link is omgezet van de LEA-5T naar de u-blox NEO-M8P-2
+en nog niet op de echte module getest.
 De volledige UI staat er nu: **9 QML-schermen** (LCARS-stijl, 720×720,
 swipebaar) — Overview, Skyplot, FLL-state, GPS-fix, analoge klok, digitale
 klok, nauwkeurigheid-trend, lampveroudering-trend en temperatuur-trend.
@@ -84,7 +85,7 @@ het `eglfs`-platform-plugin, met de cursor uitgezet:
 
 ```sh
 QT_QPA_PLATFORM=eglfs QT_QPA_EGLFS_HIDECURSOR=1 ./build/gpsdo_app \
-    --fll /dev/ttyUSB0 --gps /dev/ttyACM0 --tsic 17 --adc /dev/i2c-1 --bite 27
+    --fll /dev/ttyUSB0 --gps /dev/serial0 --tsic 17 --adc /dev/i2c-1 --bite 27
 ```
 
 Opent een 720×720 venster met de swipebare 9-pagina-UI: Overview
@@ -170,20 +171,22 @@ sudo systemctl start gpsdo-monitor # weer aanzetten als je klaar bent
 
 ```sh
 ./build/gpsdo_test_cli --fll /dev/ttyUSB0
-./build/gpsdo_test_cli --gps /dev/ttyACM0
+./build/gpsdo_test_cli --gps /dev/serial0
 ./build/gpsdo_test_cli --adc /dev/i2c-1
 sudo ./build/gpsdo_test_cli --tsic 17   # 17 = Wilfreds gekozen GPIO voor de TSic 506F
 sudo ./build/gpsdo_test_cli --bite 27   # 27 = BITE-lock-detect (Efratom LPRO-101 J1-pin 6)
-./build/gpsdo_test_cli --fll /dev/ttyUSB0 --gps /dev/ttyACM0
+./build/gpsdo_test_cli --fll /dev/ttyUSB0 --gps /dev/serial0
 ```
 
 Print live de FLL-statusregels, GPS-fix/satellietdata, ADC-spanningen,
 TSic506-temperatuur en/of BITE-lock-status naar stdout — handig om de
 bekabeling en drivers te verifiëren los van de UI. Welke `/dev/tty*` bij
 welk apparaat hoort: de VE2ZAZ (CH340-adapter) komt binnen als
-`/dev/ttyUSB0`, de u-blox LEA-5T heeft een eigen USB-interface en komt
-binnen als `/dev/ttyACM0` — anders even `dmesg | tail` na het inpluggen
-bekijken. `--tsic`/`--bite` hebben root nodig (pigpio praat rechtstreeks
+`/dev/ttyUSB0`, de u-blox NEO-M8P zit op de UART van de Pi (GPIO14 = TX,
+GPIO15 = RX, 9600 baud) en is `/dev/serial0`. Zet daarvoor de seriële poort
+aan en de login-console uit: `sudo raspi-config nonint do_serial_hw 0` en
+`sudo raspi-config nonint do_serial_cons 1`, daarna herstarten. De 1PPS komt
+binnen op GPIO13 (pin 33); de app gebruikt die nog niet. `--tsic`/`--bite` hebben root nodig (pigpio praat rechtstreeks
 met `/dev/gpiomem`).
 
 ## Snel itereren
@@ -196,7 +199,7 @@ git pull && cmake --build build && ./run.sh
 
 - `src/FllLink.h` / `src/FllLink.cpp` — seriële link + snel-lock-strategie
   (M02/S000A → M01/S0200) voor de VE2ZAZ GPS Std FLL-controller.
-- `src/GpsLink.h` / `src/GpsLink.cpp` — UBX-link naar de u-blox LEA-5T:
+- `src/GpsLink.h` / `src/GpsLink.cpp` — UBX-link naar de u-blox NEO-M8P-2:
   NAV-SVINFO (skyplot, per-satelliet CN0), NAV-SOL + NAV-DOP (fix-type,
   aantal satellieten, HDOP/PDOP), plus GPS Time Mode (Survey-In/Fixed
   Mode) voor `TimeModeSupervisor`.

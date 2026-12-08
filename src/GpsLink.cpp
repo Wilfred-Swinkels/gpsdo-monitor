@@ -8,6 +8,9 @@
 #include <QtEndian>
 #include <QDebug>
 
+#include <cmath>
+#include <limits>
+
 namespace {
 constexpr quint8 kSync1 = 0xB5;
 constexpr quint8 kSync2 = 0x62;
@@ -18,11 +21,9 @@ constexpr quint8 kIdNavSvinfo = 0x30;
 constexpr quint8 kIdNavPosllh = 0x02;
 constexpr quint8 kClassCfg = 0x06;
 constexpr quint8 kIdCfgMsg = 0x01;
-constexpr quint8 kIdCfgTmode = 0x1D;
-constexpr quint8 kIdCfgTmode2 = 0x3D; // diagnostische poll, zie GpsLink.h
-constexpr quint8 kIdCfgTmode3 = 0x71; // idem, "Time Mode 3" gezien in u-center
-constexpr quint8 kClassTim = 0x0D;
-constexpr quint8 kIdTimSvin = 0x04;
+constexpr quint8 kIdCfgTmode3 = 0x71;
+constexpr quint8 kIdNavSvin = 0x3B;
+constexpr quint8 kClassNmea = 0xF0; // standaard-NMEA-zinnen, voor CFG-MSG
 constexpr quint8 kClassAck = 0x05;
 constexpr quint8 kIdAckNak = 0x00;
 constexpr quint8 kIdAckAck = 0x01;
@@ -50,6 +51,38 @@ void appendU4(QByteArray &buf, quint32 v) {
 }
 void appendI4(QByteArray &buf, qint32 v) {
     appendU4(buf, static_cast<quint32>(v));
+}
+
+// De rest van de app (TimeModeSupervisor, opgeslagen JSON, GpsdoModel) rekent
+// in 3D-variantie (mm²); de M8P rekent in directe nauwkeurigheid (0,1 mm).
+quint32 varMm2ToAcc01mm(quint32 varMm2) {
+    return static_cast<quint32>(std::lround(std::sqrt(static_cast<double>(varMm2)) * 10.0));
+}
+quint32 acc01mmToVarMm2(quint32 acc01mm) {
+    const double mm = acc01mm / 10.0;
+    const double var = mm * mm;
+    // Begin van een Survey-In: nauwkeurigheid > 65 m past niet in u4 mm².
+    constexpr double kMax = static_cast<double>(std::numeric_limits<quint32>::max());
+    return var >= kMax ? std::numeric_limits<quint32>::max() : static_cast<quint32>(std::llround(var));
+}
+
+// CFG-TMODE3-payload (40 bytes), positie altijd in ECEF (lla-vlag = 0).
+QByteArray buildTmode3(quint8 mode, qint32 xCm, qint32 yCm, qint32 zCm,
+                       quint32 fixedPosAcc01mm, quint32 svinMinDurS, quint32 svinAccLimit01mm) {
+    QByteArray p;
+    p.append(char(0));                 // version
+    p.append(char(0));                 // reserved1
+    p.append(static_cast<char>(mode)); // flags, lage byte = mode
+    p.append(char(0));                 // flags, hoge byte (bit8 = lla)
+    appendI4(p, xCm);
+    appendI4(p, yCm);
+    appendI4(p, zCm);
+    p.append(4, char(0));              // HP-delen X/Y/Z + reserved2
+    appendU4(p, fixedPosAcc01mm);
+    appendU4(p, svinMinDurS);
+    appendU4(p, svinAccLimit01mm);
+    p.append(8, char(0));              // reserved3
+    return p;
 }
 } // namespace
 
@@ -81,17 +114,6 @@ bool GpsLink::open(const QString &portName) {
     // timing-capable identificeert, zie versionInfoReceived() in de header.
     m_port.write(buildFrame(kClassMon, kIdMonVer, QByteArray()));
 
-    // Diagnostisch, eveneens read-only (lege payload = poll, geen Set): zie
-    // de "DIAGNOSE"-toelichting bij CFG-TMODE2 bovenaan GpsLink.h. Test of
-    // deze module CFG-TMODE2 (0x3D) beantwoordt/accepteert, nu bekend is dat
-    // u-center deze fysieke 5T wél in Survey-In krijgt terwijl onze eigen
-    // CFG-TMODE (0x1D)-pogingen consequent een NAK opleverden.
-    m_port.write(buildFrame(kClassCfg, kIdCfgTmode2, QByteArray()));
-
-    // Idem, maar dan voor CFG-TMODE3 (0x71) — Wilfred zag een "Time Mode
-    // 3"-pagina in u-center, dat is vermoedelijk dit bericht i.p.v. TMODE2.
-    // Zie de "VERVOLG"-toelichting bovenaan GpsLink.h.
-    m_port.write(buildFrame(kClassCfg, kIdCfgTmode3, QByteArray()));
     return true;
 }
 
@@ -102,48 +124,23 @@ void GpsLink::close() {
 bool GpsLink::startSurveyIn(quint32 minDurationSeconds, quint32 varLimitMm2) {
     if (!m_port.isOpen())
         return false;
-    // CFG-TMODE payload (28 bytes) — zie GpsLink.h voor de bronvermelding.
-    // fixedPosX/Y/Z/fixedPosVar zijn ongebruikt in Survey-In-mode (die zijn
-    // alleen relevant bij timeMode=2/Fixed), dus gewoon op 0.
-    QByteArray payload;
-    appendU4(payload, 1); // timeMode = 1 (Survey In)
-    appendI4(payload, 0); // fixedPosX
-    appendI4(payload, 0); // fixedPosY
-    appendI4(payload, 0); // fixedPosZ
-    appendU4(payload, 0); // fixedPosVar
-    appendU4(payload, minDurationSeconds);
-    appendU4(payload, varLimitMm2);
-    m_port.write(buildFrame(kClassCfg, kIdCfgTmode, payload));
+    m_port.write(buildFrame(kClassCfg, kIdCfgTmode3,
+                            buildTmode3(1, 0, 0, 0, 0, minDurationSeconds, varMm2ToAcc01mm(varLimitMm2))));
     return true;
 }
 
 bool GpsLink::disableTimeMode() {
     if (!m_port.isOpen())
         return false;
-    QByteArray payload;
-    appendU4(payload, 0); // timeMode = 0 (Disabled)
-    appendI4(payload, 0);
-    appendI4(payload, 0);
-    appendI4(payload, 0);
-    appendU4(payload, 0);
-    appendU4(payload, 0);
-    appendU4(payload, 0);
-    m_port.write(buildFrame(kClassCfg, kIdCfgTmode, payload));
+    m_port.write(buildFrame(kClassCfg, kIdCfgTmode3, buildTmode3(0, 0, 0, 0, 0, 0, 0)));
     return true;
 }
 
 bool GpsLink::setFixedPosition(qint32 ecefXcm, qint32 ecefYcm, qint32 ecefZcm, quint32 posVarMm2) {
     if (!m_port.isOpen())
         return false;
-    QByteArray payload;
-    appendU4(payload, 2); // timeMode = 2 (Fixed)
-    appendI4(payload, ecefXcm);
-    appendI4(payload, ecefYcm);
-    appendI4(payload, ecefZcm);
-    appendU4(payload, posVarMm2);
-    appendU4(payload, 0); // svinMinDur — ongebruikt in Fixed Mode
-    appendU4(payload, 0); // svinVarLimit — ongebruikt in Fixed Mode
-    m_port.write(buildFrame(kClassCfg, kIdCfgTmode, payload));
+    m_port.write(buildFrame(kClassCfg, kIdCfgTmode3,
+                            buildTmode3(2, ecefXcm, ecefYcm, ecefZcm, varMm2ToAcc01mm(posVarMm2), 0, 0)));
     return true;
 }
 
@@ -153,10 +150,9 @@ bool GpsLink::requestAutoSurveyIn(quint32 minDurationSeconds, quint32 varLimitMm
     m_autoSurveyInPending = true;
     m_autoSurveyMinDurationSeconds = minDurationSeconds;
     m_autoSurveyVarLimitMm2 = varLimitMm2;
-    // CFG-TMODE Poll Request: lege payload -- de module antwoordt zelf met
-    // een CFG-TMODE-bericht (28 bytes) met de HUIDIGE instelling. Zie
-    // handleCfgTmodeResponse() voor wat daarmee gebeurt.
-    m_port.write(buildFrame(kClassCfg, kIdCfgTmode, QByteArray()));
+    // Lege payload = poll: de module antwoordt met haar HUIDIGE instelling,
+    // zie handleCfgTmode3Response().
+    m_port.write(buildFrame(kClassCfg, kIdCfgTmode3, QByteArray()));
     return true;
 }
 
@@ -166,12 +162,24 @@ void GpsLink::enablePeriodicMessages() {
     // UART1. rate=1 betekent: 1x per navigatie-epoche (standaard 1Hz op
     // deze module). RAM-only, wordt niet weggeschreven naar flash/BBR — zie
     // toelichting in GpsLink.h.
+    //
+    // Eerst de standaard-NMEA-zinnen UIT op deze poort (GGA, GLL, GSA, GSV,
+    // RMC, VTG): deze app gebruikt ze niet, en samen met NAV-SVINFO voor
+    // GPS+GLONASS passen ze niet betrouwbaar in 9600 baud (~960 bytes/s).
+    for (quint8 nmeaId = 0x00; nmeaId <= 0x05; ++nmeaId) {
+        QByteArray payload;
+        payload.append(static_cast<char>(kClassNmea));
+        payload.append(static_cast<char>(nmeaId));
+        payload.append(char(0)); // rate 0 = uit
+        m_port.write(buildFrame(kClassCfg, kIdCfgMsg, payload));
+    }
+
     const QList<QPair<quint8, quint8>> toEnable = {
         {kClassNav, kIdNavSvinfo},
         {kClassNav, kIdNavSol},
         {kClassNav, kIdNavDop},
         {kClassNav, kIdNavPosllh},
-        {kClassTim, kIdTimSvin},
+        {kClassNav, kIdNavSvin},
     };
     for (const auto &msg : toEnable) {
         QByteArray payload;
@@ -278,27 +286,18 @@ void GpsLink::dispatch(quint8 msgClass, quint8 msgId, const QByteArray &payload)
         handleNavDop(payload);
     } else if (msgClass == kClassNav && msgId == kIdNavPosllh) {
         handleNavPosllh(payload);
-    } else if (msgClass == kClassTim && msgId == kIdTimSvin) {
-        handleTimSvin(payload);
-    } else if (msgClass == kClassCfg && msgId == kIdCfgTmode) {
+    } else if (msgClass == kClassNav && msgId == kIdNavSvin) {
+        handleNavSvin(payload);
+    } else if (msgClass == kClassCfg && msgId == kIdCfgTmode3) {
         // Komt hier alleen binnen als antwoord op onze eigen poll request
         // uit requestAutoSurveyIn() -- de module stuurt dit niet ongevraagd.
-        handleCfgTmodeResponse(payload);
+        handleCfgTmode3Response(payload);
     } else if (msgClass == kClassAck && msgId == kIdAckAck) {
         handleAck(payload, true);
     } else if (msgClass == kClassAck && msgId == kIdAckNak) {
         handleAck(payload, false);
     } else if (msgClass == kClassMon && msgId == kIdMonVer) {
         handleMonVer(payload);
-    } else if (msgClass == kClassCfg && msgId == kIdCfgTmode2) {
-        // Diagnostische CFG-TMODE2-poll uit open() — komt hier alleen
-        // binnen als de module ECHT met een CFG-TMODE2-bericht antwoordt
-        // (i.p.v. een ACK-NAK, die via handleAck()/ackReceived hierboven
-        // afgehandeld wordt). Nog geen parser, zie GpsLink.h.
-        emit cfgTmode2RawResponseReceived(payload);
-    } else if (msgClass == kClassCfg && msgId == kIdCfgTmode3) {
-        // Idem, voor de diagnostische CFG-TMODE3-poll.
-        emit cfgTmode3RawResponseReceived(payload);
     }
     // Andere klasse/id-combinaties (bv. ACK-ACK op onze CFG-MSG-commando's)
     // worden bewust genegeerd — dit is geen generieke UBX-bibliotheek, alleen
@@ -387,36 +386,31 @@ void GpsLink::handleNavPosllh(const QByteArray &payload) {
     emit fixUpdated(m_lastFix);
 }
 
-void GpsLink::handleTimSvin(const QByteArray &payload) {
-    if (payload.size() < 28)
+void GpsLink::handleNavSvin(const QByteArray &payload) {
+    if (payload.size() < 40)
         return;
+    const uchar *p = reinterpret_cast<const uchar *>(payload.constData());
 
     SurveyInStatus s;
-    s.durationSec = qFromLittleEndian<quint32>(
-        reinterpret_cast<const uchar *>(payload.constData() + 0));
-    s.meanXcm = qFromLittleEndian<qint32>(
-        reinterpret_cast<const uchar *>(payload.constData() + 4));
-    s.meanYcm = qFromLittleEndian<qint32>(
-        reinterpret_cast<const uchar *>(payload.constData() + 8));
-    s.meanZcm = qFromLittleEndian<qint32>(
-        reinterpret_cast<const uchar *>(payload.constData() + 12));
-    s.meanVarMm2 = qFromLittleEndian<quint32>(
-        reinterpret_cast<const uchar *>(payload.constData() + 16));
-    s.observations = qFromLittleEndian<quint32>(
-        reinterpret_cast<const uchar *>(payload.constData() + 20));
-    s.valid = static_cast<quint8>(payload[24]) != 0;
-    s.active = static_cast<quint8>(payload[25]) != 0;
+    s.durationSec = qFromLittleEndian<quint32>(p + 8);
+    s.meanXcm = qFromLittleEndian<qint32>(p + 12);
+    s.meanYcm = qFromLittleEndian<qint32>(p + 16);
+    s.meanZcm = qFromLittleEndian<qint32>(p + 20);
+    // p+24..26: sub-cm-delen, hier niet relevant.
+    s.meanVarMm2 = acc01mmToVarMm2(qFromLittleEndian<quint32>(p + 28));
+    s.observations = qFromLittleEndian<quint32>(p + 32);
+    s.valid = p[36] != 0;
+    s.active = p[37] != 0;
 
     emit surveyInUpdated(s);
 }
 
-void GpsLink::handleCfgTmodeResponse(const QByteArray &payload) {
-    if (payload.size() < 4)
-        return; // te kort om zelfs maar timeMode uit te lezen -- negeren
+void GpsLink::handleCfgTmode3Response(const QByteArray &payload) {
+    if (payload.size() < 40)
+        return;
 
-    const quint32 timeMode = qFromLittleEndian<quint32>(
-        reinterpret_cast<const uchar *>(payload.constData()));
-    emit timeModeReported(static_cast<quint8>(timeMode));
+    const quint8 timeMode = static_cast<quint8>(payload[2]); // flags, bits 0-7
+    emit timeModeReported(timeMode);
 
     if (!m_autoSurveyInPending)
         return;

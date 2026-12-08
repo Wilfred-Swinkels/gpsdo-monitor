@@ -48,5 +48,5 @@ export QT_QPA_EGLFS_HIDECURSOR=1
 # Wilfreds terechte opmerking dat 1 sample/uur zinloos is zolang de
 # geschiedenis niet herstarts overleeft — staat in .gitignore, dus die
 # groeit los van git pull/push.
-exec ./build/gpsdo_app --fll /dev/ttyUSB0 --gps /dev/ttyACM0 --tsic 17 \
+exec ./build/gpsdo_app --fll /dev/ttyUSB0 --gps /dev/serial0 --tsic 17 \
     --adc /dev/i2c-1 --bite 27 "$@"

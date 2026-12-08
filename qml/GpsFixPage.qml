@@ -52,7 +52,7 @@ Item {
                 uiScale: page.uiScale
                 colIce: page.colIce
                 colGold: page.colGold
-                text: "GPS fix — u-blox LEA-5T"
+                text: "GPS fix — u-blox NEO-M8P"
             }
 
             // --- 3 tiles -------------------------------------------------
@@ -85,7 +85,7 @@ Item {
                 }
             }
 
-            // --- Time Mode Survey-In-status (UBX-TIM-SVIN) -----------------
+            // --- Time Mode Survey-In-status (UBX-NAV-SVIN) -----------------
             // Altijd zichtbaar (i.p.v. conditioneel verborgen) zodat de
             // barChart-hoogte hieronder een vaste, eenvoudige aftrek kan
             // blijven — zelfde "—" bij geen data-conventie als de rest van

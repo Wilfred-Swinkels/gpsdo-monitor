@@ -565,7 +565,7 @@ void GpsdoModel::pushAccHistoryPoint() {
     emit accHistoryChanged();
 }
 
-// --- LEA-5T / GpsLink ------------------------------------------------
+// --- NEO-M8P / GpsLink ------------------------------------------------
 
 QString GpsdoModel::snrAvgText() const {
     if (m_satellites.isEmpty())

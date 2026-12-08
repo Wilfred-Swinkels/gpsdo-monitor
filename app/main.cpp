@@ -9,7 +9,7 @@
 // aan bij de "snel itereren"-werkwijze van dit hele project.
 //
 // Gebruik:
-//   gpsdo_app --fll /dev/ttyUSB0 --gps /dev/ttyACM0 --tsic 17 \
+//   gpsdo_app --fll /dev/ttyUSB0 --gps /dev/serial0 --tsic 17 \
 //             --adc /dev/i2c-1 --bite 27
 //
 // --tsic <gpio>: BCM-GPIO van de TSic 506F ZACwire-temperatuursensor
@@ -88,7 +88,7 @@ int main(int argc, char *argv[]) {
     parser.addHelpOption();
 
     QCommandLineOption fllOpt("fll", "Seriele poort naar de VE2ZAZ FLL-controller (bv. /dev/ttyUSB0)", "device");
-    QCommandLineOption gpsOpt("gps", "Seriele poort naar de u-blox LEA-5T (bv. /dev/ttyACM0)", "device");
+    QCommandLineOption gpsOpt("gps", "Seriele poort naar de u-blox NEO-M8P (bv. /dev/serial0)", "device");
     QCommandLineOption surveyInMinDurOpt("survey-in-min-duration-s",
         "Minimale Survey-In-duur in seconden, ongeacht hoe snel de gevraagde nauwkeurigheid al "
         "gehaald wordt (default: 86400 = 24 uur)", "seconds", "86400");
@@ -256,35 +256,8 @@ int main(int argc, char *argv[]) {
     // helemaal niet verscheen: dit laat zien of de module actief NEE zegt
     // tegen Time Mode, in plaats van dat het stil blijft.
     QObject::connect(&gpsLink, &GpsLink::ackReceived, &app, [](quint8 msgClass, quint8 msgId, bool acked) {
-        if (msgClass == 0x06 && msgId == 0x1D) { // CFG-TMODE (legacy, u-blox 5)
-            QTextStream(stderr) << "GPS CFG-TMODE " << (acked ? "geaccepteerd (ACK)" : "AFGEWEZEN door module (NAK)") << "\n";
-        } else if (msgClass == 0x06 && msgId == 0x3D) { // CFG-TMODE2 (diagnostische testpoll, zie GpsLink.h)
-            QTextStream(stderr) << "GPS CFG-TMODE2 (diagnostische testpoll) "
-                                 << (acked ? "geaccepteerd (ACK) -- deze 5T ondersteunt blijkbaar TOCH TMODE2!"
-                                           : "AFGEWEZEN door module (NAK)")
-                                 << "\n";
-        } else if (msgClass == 0x06 && msgId == 0x71) { // CFG-TMODE3 ("Time Mode 3" in u-center, diagnostische testpoll)
-            QTextStream(stderr) << "GPS CFG-TMODE3 (diagnostische testpoll) "
-                                 << (acked ? "geaccepteerd (ACK) -- deze 5T ondersteunt blijkbaar TOCH TMODE3!"
-                                           : "AFGEWEZEN door module (NAK)")
-                                 << "\n";
-        }
-    });
-
-    // Antwoord op dezelfde diagnostische CFG-TMODE2-poll, maar dan het geval
-    // dat de module ECHT met een inhoudelijk CFG-TMODE2-bericht antwoordt
-    // i.p.v. een ACK/NAK — nog sterker bewijs dat TMODE2 ondersteund wordt.
-    QObject::connect(&gpsLink, &GpsLink::cfgTmode2RawResponseReceived, &app, [](const QByteArray &payload) {
-        QTextStream(stderr) << "GPS CFG-TMODE2 (diagnostische testpoll) -- module antwoordde inhoudelijk met "
-                             << payload.size() << " databytes: " << payload.toHex(' ')
-                             << " -- dit bewijst dat deze module TMODE2 ondersteunt.\n";
-    });
-
-    // Idem voor de CFG-TMODE3-poll ("Time Mode 3" in u-center).
-    QObject::connect(&gpsLink, &GpsLink::cfgTmode3RawResponseReceived, &app, [](const QByteArray &payload) {
-        QTextStream(stderr) << "GPS CFG-TMODE3 (diagnostische testpoll) -- module antwoordde inhoudelijk met "
-                             << payload.size() << " databytes: " << payload.toHex(' ')
-                             << " -- dit bewijst dat deze module TMODE3 ondersteunt.\n";
+        if (msgClass == 0x06 && msgId == 0x71)
+            QTextStream(stderr) << "GPS CFG-TMODE3 " << (acked ? "geaccepteerd (ACK)" : "AFGEWEZEN door module (NAK)") << "\n";
     });
 
     // Puur diagnostisch: laat zien wat de module zelf claimt te zijn/kunnen
@@ -335,7 +308,7 @@ int main(int argc, char *argv[]) {
             // niet te zien in de logs.
             QTimer::singleShot(5000, &app, [&gotTimeModeResponse]() {
                 if (!gotTimeModeResponse) {
-                    QTextStream(stderr) << "Waarschuwing: geen CFG-TMODE-antwoord ontvangen binnen 5s -- "
+                    QTextStream(stderr) << "Waarschuwing: geen CFG-TMODE3-antwoord ontvangen binnen 5s -- "
                                             "de module reageert niet op de Time Mode-statusvraag. Mogelijke "
                                             "oorzaken: deze module ondersteunt Time Mode toch niet, of er is "
                                             "een protocolprobleem. Zie ook of er een ACK/NAK-regel verschenen "

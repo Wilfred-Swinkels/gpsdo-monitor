@@ -84,6 +84,8 @@ void TimeModeSupervisor::onFixUpdated(const GpsFix &fix) {
         // vastgesteld.
         if (m_persistedFileConfirmed)
             return;
+        if (!fix.fixOk)
+            return; // zonder fix is de ECEF-positie onzin (0/0/0) -- niet opslaan
         qint32 existingX = 0, existingY = 0, existingZ = 0;
         quint32 existingVar = 0;
         if (loadPersistedPosition(existingX, existingY, existingZ, existingVar)) {
@@ -160,7 +162,7 @@ void TimeModeSupervisor::finishVerification() {
 }
 
 void TimeModeSupervisor::onAckReceived(quint8 msgClass, quint8 msgId, bool acked) {
-    if (msgClass != 0x06 || msgId != 0x1D) // alleen CFG-TMODE is relevant hier
+    if (msgClass != 0x06 || msgId != 0x71) // alleen CFG-TMODE3 is relevant hier
         return;
     if (acked)
         return; // geaccepteerd -- niets bijzonders nodig, normale flow loopt door
@@ -175,7 +177,7 @@ void TimeModeSupervisor::onAckReceived(quint8 msgClass, quint8 msgId, bool acked
     // om te proberen: er is nooit een geldige Survey-In/Fixed Mode geweest
     // op deze module, dus er is niets te verstoren.
     m_triedDirectSetFallback = true;
-    QTextStream(stderr) << "TimeModeSupervisor: module wees de CFG-TMODE-statusvraag (poll) af (NAK) "
+    QTextStream(stderr) << "TimeModeSupervisor: module wees de CFG-TMODE3-statusvraag (poll) af (NAK) "
                             "-- probeer als test één keer een rechtstreeks Survey-In-commando (met "
                             "inhoud, geen poll)...\n";
     m_gpsLink->startSurveyIn(m_minDurationSeconds, m_varLimitMm2);

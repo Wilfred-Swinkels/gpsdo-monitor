@@ -51,7 +51,7 @@ class GpsdoModel : public QObject {
     Q_PROPERTY(QString alarmText READ alarmText NOTIFY fllChanged)
     Q_PROPERTY(QString rawFllLine READ rawFllLine NOTIFY rawFllLineChanged)
 
-    // --- LEA-5T / GpsLink -------------------------------------------------
+    // --- NEO-M8P / GpsLink -------------------------------------------------
     Q_PROPERTY(bool hasGpsData READ hasGpsData NOTIFY gpsChanged)
     Q_PROPERTY(int satsUsed READ satsUsed NOTIFY gpsChanged)
     Q_PROPERTY(int satsVisible READ satsVisible NOTIFY gpsChanged)
@@ -68,7 +68,7 @@ class GpsdoModel : public QObject {
     Q_PROPERTY(double gpsLatitude READ gpsLatitude NOTIFY gpsChanged)
     Q_PROPERTY(double gpsLongitude READ gpsLongitude NOTIFY gpsChanged)
 
-    // Time Mode Survey-In-voortgang (UBX-TIM-SVIN) — start automatisch
+    // Time Mode Survey-In-voortgang (UBX-NAV-SVIN) — start automatisch
     // zodra --gps opgegeven is (zie main.cpp/TimeModeSupervisor.h). Blijft
     // op de "geen data"-staat staan zolang er nog geen Survey-In geweest is.
     Q_PROPERTY(bool surveyInActive READ surveyInActive NOTIFY surveyInChanged)

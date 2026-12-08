@@ -1,21 +1,18 @@
 #pragma once
 //
-// GpsLink.h — seriële link + UBX-parser voor de u-blox LEA-5T (5e-generatie,
-// timing-variant), voor de skyplot en de GPS-fix-pagina van de UI.
+// GpsLink.h — seriële link + UBX-parser voor de u-blox NEO-M8P-2 (sinds
+// december 2026, daarvoor een LEA-5T), voor de skyplot en de GPS-fix-pagina van de UI.
 //
 // Waarom UBX en niet alleen NMEA: NMEA GSV geeft per satelliet alleen ID,
 // elevatie, azimuth en SNR, en fix-informatie zit verspreid over meerdere
 // zinnen (GGA/GSA) met beperkte precisie. UBX geeft dezelfde en meer data
 // in een compact binair formaat rechtstreeks uit één bron per boodschap.
 //
-// Waarom NAV-SVINFO en niet NAV-SAT: dit is een 5e-generatie u-blox-module
-// (protocolversie ~7). NAV-SAT bestaat pas vanaf de M8-generatie
-// (protocolversie 15+) — op deze module is NAV-SVINFO (0x01 0x30) de juiste,
-// beschikbare boodschap voor per-satelliet elevatie/azimuth/CN0. Zie ook de
-// projectbrief en de u-blox 5 Protocol Specification
-// (u-blox5_Protocol_Specifications(GPS.G5-X-07036).pdf).
+// NAV-SVINFO (0x01 0x30) en NAV-SOL stammen uit de LEA-5T-tijd. Op de M8 zijn
+// ze verouderd (opvolgers: NAV-SAT/NAV-PVT) maar nog aanwezig; op M9/F9/M10
+// niet meer.
 //
-// Voor fix-type/DOP/aantal-sats is om dezelfde generatie-reden gekozen voor
+// Voor fix-type/DOP/aantal-sats wordt gebruikt:
 // NAV-SOL (0x01 0x06, geeft o.a. gpsFix, flags, numSV, pDOP) en NAV-DOP
 // (0x01 0x04, geeft de losse hDOP) in plaats van het modernere NAV-PVT (pas
 // vanaf protocolversie 15).
@@ -64,75 +61,26 @@
 //    zijn RAM-only en worden bij elke open() opnieuw gestuurd — bewust
 //    dezelfde aanpak als bij FllLink, geen permanente module-instellingen
 //    vanuit deze klasse.
-//  - NMEA-uitvoer wordt niet uitgezet: de parser scant de buffer op de
-//    0xB5 0x62-syncbytes en negeert al het overige, en NMEA is 7-bit ASCII
-//    (0x00-0x7F) dus 0xB5 kan daar sowieso nooit per ongeluk in voorkomen —
-//    er is dus geen interferentie tussen NMEA- en UBX-uitvoer op dezelfde poort.
+//  - Geen CFG-TP5: de 1PPS-uitgang wordt niet aangeraakt.
 //
-// Time Mode / Survey-In / Fixed Mode (CFG-TMODE, 0x06 0x1D) — WEL
-// geïmplementeerd (startSurveyIn()/disableTimeMode()), maar bewust NIET
-// automatisch bij elke open() vanuit DEZE klasse gestuurd zoals de
-// periodieke NAV-berichten hierboven: dat zou een lopende, meerdere-uren-
-// tot-dagen-durende Survey-In bij elke app-herstart resetten. In plaats
-// daarvan regelt `TimeModeSupervisor` (app/TimeModeSupervisor.h) dit één
-// laag hoger, en wordt die door main.cpp automatisch aangeroepen zodra
-// --gps opgegeven is — geen aparte CLI-vlag (meer) nodig. GpsLink zelf
-// blijft dus een dunne, kale protocollaag zonder eigen beleid; zie
-// TimeModeSupervisor.h voor de "wanneer/waarom"-logica.
+// NMEA wordt bij open() op deze poort uitgezet (alleen in RAM), zie
+// enablePeriodicMessages().
 //
-//  UBX-CFG-TMODE (0x06 0x1D) payload (28 bytes), bron: officiële u-blox 5
-//  Protocol Specification (GPS.G5-X-07036-D), sectie "CFG-TMODE (0x06
-//  0x1D)": timeMode(u4, 0=disabled/1=survey-in/2=fixed) fixedPosX/Y/Z(i4×3,
-//  ECEF, cm — alleen relevant in Fixed Mode) fixedPosVar(u4, mm², alleen
-//  Fixed Mode) svinMinDur(u4, s) svinVarLimit(u4, mm², vereiste 3D-variantie
-//  om Survey-In te stoppen). Survey-In bouwt een gewogen gemiddelde van alle
-//  geldige 3D-posities op en stopt zodra ZOWEL svinMinDur ALS svinVarLimit
-//  bereikt zijn; de ontvanger schakelt daarna zelf automatisch over naar
-//  Fixed Mode met die gemeten ECEF-positie — geen handmatige geodetisch->
-//  ECEF-conversie nodig vanuit deze driver.
+// Time Mode / Survey-In / Fixed Mode: deze klasse stuurt dit bewust NIET
+// zelf bij elke open(), want dat zou een lopende Survey-In resetten.
+// TimeModeSupervisor (app/) bevat het beleid; GpsLink is alleen protocol.
 //
-//  UBX-TIM-SVIN (0x0D 0x04) payload (28 bytes), zelfde bron, sectie
-//  "TIM-SVIN (0x0D 0x04)": dur(u4,s) meanX/Y/Z(i4×3, ECEF cm) meanV(u4,
-//  mm²) obs(u4) valid(u1) active(u1) reserved(u2) — voortgangsrapportage
-//  tijdens een lopende Survey-In, altijd periodiek aangezet (net als de
-//  NAV-berichten) — onschadelijk als timeMode niet op Survey-In staat, dan
-//  komt gewoon dur/obs=0, valid/active=0 binnen.
+//  UBX-CFG-TMODE3 (0x06 0x71), 40 bytes: version(u1) reserved(u1) flags(x2,
+//  bits0-7 = mode 0=Disabled/1=Survey-In/2=Fixed, bit8 = lla) ecefX/Y/Z(i4×3,
+//  cm) ecefX/Y/Z-HP(i1×3, 0,1 mm) reserved(u1) fixedPosAcc(u4, 0,1 mm)
+//  svinMinDur(u4, s) svinAccLimit(u4, 0,1 mm) reserved(u1×8).
 //
-// DIAGNOSE (Wilfred, 2026-08-16): op echte hardware NAK't deze LEA-5T
-// CFG-TMODE (0x1D), zowel de poll-variant als het Set-commando (zie
-// main.cpp) — maar
-// Wilfred kreeg dezelfde fysieke module met u-center 8.17 wél in
-// Survey-In. Meest waarschijnlijke verklaring: deze "5T"-firmware
-// implementeert het NIEUWERE UBX-CFG-TMODE2 (0x06 0x3D, officieel pas
-// gedocumenteerd vanaf u-blox 6) i.p.v./naast de legacy 0x1D, en u-center
-// detecteert dat automatisch en gebruikt het juiste bericht. open()
-// stuurt nu daarom ALTIJD ook een read-only diagnostische poll van
-// CFG-TMODE2 (lege payload, net als de bestaande CFG-TMODE-poll) — puur
-// om empirisch te bevestigen of dat klopt (ACK/inhoudelijk antwoord i.p.v.
-// NAK), VOORDAT er een echte CFG-TMODE2-implementatie (startSurveyIn() etc.
-// omzetten naar het andere byte-formaat) gebouwd wordt. Zie
-// cfgTmode2RawResponseReceived() hieronder en main.cpp voor de logging.
+//  UBX-NAV-SVIN (0x01 0x3B), 40 bytes: version(u1) reserved(u1×3) iTOW(u4)
+//  dur(u4, s) meanX/Y/Z(i4×3, cm) meanX/Y/Z-HP(i1×3, 0,1 mm) reserved(u1)
+//  meanAcc(u4, 0,1 mm) obs(u4) valid(u1) active(u1) reserved(u1×2).
 //
-// VERVOLG (Wilfred, zelfde dag): in u-center zelf ziet Wilfred een
-// "Time Mode 3"-pagina staan — dat is vermoedelijk UBX-CFG-TMODE3 (0x06
-// 0x71), NIET TMODE2. Onderzoek (3 onafhankelijke, onderling matchende
-// code-bronnen: ublox_msgs/CfgTMODE3.msg, PX4/GpsDrivers ubx.h/.cpp, en
-// python-ubx) bevestigt de 40-byte payload hieronder — LET OP: officieel
-// vereist CFG-TMODE3 protocolversie 20+ (de M8P/High-Precision-lijn), dus
-// het is onzeker of deze u5-gebaseerde 5T 'm ook daadwerkelijk accepteert;
-// u-center kan de pagina gewoon altijd tonen ongeacht of de aangesloten
-// ontvanger 'm ondersteunt. Vandaar: OOK hiervan nu een read-only
-// diagnostische poll (lege payload, zelfde patroon als TMODE2 hierboven)
-// i.p.v. blind aannemen dat dit hét antwoord is. Byte-layout (Set- en
-// Poll-Response-payload zijn identiek):
-//   version(U1@0) reserved1(U1@1) flags(X2@2, bits0-7=mode
-//   0=Disabled/1=Survey-In/2=Fixed, bit8=lla 0=ECEF/1=lat-lon-alt)
-//   ecefXOrLat(I4@4, cm of 1e-7deg) ecefYOrLon(I4@8) ecefZOrAlt(I4@12)
-//   ecefXOrLatHP(I1@16, 0.1mm/1e-9deg-extensie, -99..99)
-//   ecefYOrLonHP(I1@17) ecefZOrAltHP(I1@18) reserved2(U1@19)
-//   fixedPosAcc(U4@20, 0.1mm) svinMinDur(U4@24,s) svinAccLimit(U4@28,
-//   0.1mm) reserved3(U1[8]@32) — totaal 40 bytes. Zie
-//   cfgTmode3RawResponseReceived() hieronder en main.cpp voor de logging.
+// Bron: ublox_msgs (KumarRobotics/ublox) en pyubx2, onderling gelijk. De
+// LEA-5T gebruikte CFG-TMODE (0x1D) en TIM-SVIN; die versie staat in git.
 
 #include <QObject>
 #include <QSerialPort>
@@ -169,7 +117,7 @@ struct GpsFix {
     bool   hasPosition = false;
 
     // ECEF-positie uit NAV-SOL (ecefX/Y/Z, cm) — apart van latitudeDeg/
-    // longitudeDeg hierboven, want CFG-TMODE/TIM-SVIN werken zelf ook in
+    // longitudeDeg hierboven, want CFG-TMODE3/NAV-SVIN werken zelf ook in
     // ECEF (cm). Nodig voor TimeModeSupervisor's "is de antenne verplaatst"-
     // vergelijking: zo is er geen eigen geodetisch<->ECEF-conversie nodig
     // (en dus geen eigen foutbron) om een verse positie te vergelijken met
@@ -180,14 +128,14 @@ struct GpsFix {
     bool   hasEcef = false;
 };
 
-// Voortgang van een lopende (of net afgelopen) Survey-In — uit UBX-TIM-SVIN.
+// Voortgang van een lopende (of net afgelopen) Survey-In — uit UBX-NAV-SVIN.
 // Zie GpsLink.h bovenaan voor de bronvermelding van de byte-layout.
 struct SurveyInStatus {
     quint32 durationSec = 0;    // dur — verstreken observatietijd
     qint32  meanXcm = 0;        // meanX — ECEF, cm
     qint32  meanYcm = 0;        // meanY — ECEF, cm
     qint32  meanZcm = 0;        // meanZ — ECEF, cm
-    quint32 meanVarMm2 = 0;     // meanV — huidige 3D-variantie van de meting, mm²
+    quint32 meanVarMm2 = 0;     // uit meanAcc omgerekend naar 3D-variantie, mm²
     quint32 observations = 0;   // obs — aantal gebruikte metingen
     bool    valid = false;      // valid — positie geldig
     bool    active = false;     // active — Survey-In loopt nog
@@ -198,13 +146,13 @@ class GpsLink : public QObject {
 public:
     explicit GpsLink(QObject *parent = nullptr);
 
-    // 9600 8N1, vast voor de LEA-5T (zie projectbrief). Stuurt na het openen
-    // de CFG-MSG-commando's die NAV-SVINFO/NAV-SOL/NAV-DOP/TIM-SVIN periodiek
-    // aanzetten.
+    // 9600 8N1, de fabrieksinstelling van de NEO-M8P. Stuurt na het openen
+    // de CFG-MSG-commando's die NAV-SVINFO/NAV-SOL/NAV-DOP/NAV-POSLLH/NAV-SVIN periodiek
+    // aanzetten en NMEA uitzetten.
     bool open(const QString &portName);
     void close();
 
-    // Start Time Mode Survey-In (CFG-TMODE, timeMode=1) — zie de toelichting
+    // Start Time Mode Survey-In (CFG-TMODE3, timeMode=1) — zie de toelichting
     // bovenaan dit bestand. ONVOORWAARDELIJK: stuurt altijd het commando,
     // ongeacht de huidige staat. Vandaar dat main.cpp dit niet rechtstreeks
     // aanroept, maar via requestAutoSurveyIn() hieronder — gebruik deze
@@ -224,13 +172,13 @@ public:
     bool disableTimeMode();
 
     // Idempotente, "veilige" variant: vraagt EERST de huidige Time Mode-
-    // status op bij de module (CFG-TMODE poll request) en start Survey-In
+    // status op bij de module (CFG-TMODE3 poll request) en start Survey-In
     // ALLEEN als die nog op Disabled staat. Als er al een Survey-In loopt
     // (timeMode=1) of de module al Fixed staat (timeMode=2), gebeurt er
     // niets — dat bestaande resultaat blijft met rust.
     //
-    // Waarom dit nodig is: de LEA-5T onthoudt zijn Time Mode-staat zelf in
-    // RAM zolang de USB-module stroom houdt — een herstart van gpsdo_app
+    // Waarom dit nodig is: de module onthoudt zijn Time Mode-staat zelf in
+    // RAM zolang ze stroom houdt — een herstart van gpsdo_app
     // (zonder dat de module zelf stroomloos is geweest) verandert daar
     // niets aan. Door hier altijd eerst te CHECKEN i.p.v. blind te
     // versturen, is het veilig om dit gewoon automatisch bij elke app-start
@@ -256,47 +204,35 @@ public:
     // daarvoor een nieuwe, uren-tot-dagen-durende Survey-In te hoeven
     // draaien. posVarMm2: aangenomen 3D-variantie van deze positie (mm²) —
     // gebruik de variantie die de oorspronkelijke Survey-In opleverde
-    // (TIM-SVIN meanV), niet zomaar 0.
+    // (SurveyInStatus::meanVarMm2), niet zomaar 0.
     bool setFixedPosition(qint32 ecefXcm, qint32 ecefYcm, qint32 ecefZcm, quint32 posVarMm2);
 
 signals:
     void satellitesUpdated(const QList<GpsSatellite> &satellites);
     void fixUpdated(const GpsFix &fix);
     void surveyInUpdated(const SurveyInStatus &status);
-    // Antwoord op de CFG-TMODE poll request uit requestAutoSurveyIn() (of
+    // Antwoord op de CFG-TMODE3 poll request uit requestAutoSurveyIn() (of
     // een eventuele toekomstige handmatige poll) — het ruwe timeMode-veld
     // (0=Disabled/1=Survey-In/2=Fixed), voor diagnostiek/logging.
     void timeModeReported(quint8 timeMode);
     // UBX-ACK-ACK/ACK-NAK (0x05 0x01 / 0x05 0x00) — de module bevestigt of
     // wijst elk CFG-bericht dat WIJ sturen af (zie spec: "Any messages in
     // Class CFG sent to the receiver are acknowledged... or rejected...").
-    // Toegevoegd specifiek om CFG-TMODE te kunnen diagnosticeren: als de
+    // Toegevoegd specifiek om CFG-TMODE3 te kunnen diagnosticeren: als de
     // module Time Mode niet ondersteunt of het commando om wat voor reden
     // dan ook afwijst, komt dat hier als acked=false binnen i.p.v. stil te
     // verdwijnen. msgClass/msgId zijn van het bevestigde/afgewezen bericht
-    // (dus bv. 0x06/0x1D voor een CFG-TMODE-commando), niet van deze
+    // (dus bv. 0x06/0x71 voor een CFG-TMODE3-commando), niet van deze
     // ACK/NAK zelf.
     void ackReceived(quint8 msgClass, quint8 msgId, bool acked);
     // Antwoord op de MON-VER-poll die open() automatisch verstuurt (zuiver
     // informatief, geen configuratiewijziging) — software-/hardware-
     // versiestring plus de "extension"-regels die de module zelf
     // rapporteert. Toegevoegd om te kunnen VERIFIËREN of deze specifieke
-    // module zichzelf als timing-capable identificeert, nadat CFG-TMODE in
+    // module zichzelf als timing-capable identificeert, nadat CFG-TMODE3 in
     // de praktijk een NAK opleverde op echte hardware — zie main.cpp.
     void versionInfoReceived(const QString &swVersion, const QString &hwVersion,
                               const QStringList &extensions);
-    // Antwoord op de diagnostische CFG-TMODE2 (0x06 0x3D)-poll die open()
-    // automatisch verstuurt (zie de "DIAGNOSE"-toelichting bovenaan dit
-    // bestand) — de RUWE payload-bytes, nog niet geparsed (CFG-TMODE2 heeft
-    // een ander byte-formaat dan de legacy CFG-TMODE, zie u-blox M8 spec).
-    // Alleen bedoeld om te bevestigen DAT de module inhoudelijk antwoordt
-    // (i.p.v. NAK zoals bij 0x1D) — een echte parser komt er pas als dat
-    // bevestigd is.
-    void cfgTmode2RawResponseReceived(const QByteArray &payload);
-    // Zelfde als cfgTmode2RawResponseReceived() hierboven, maar dan voor de
-    // diagnostische CFG-TMODE3 (0x06 0x71)-poll — zie de "VERVOLG"-
-    // toelichting bovenaan dit bestand.
-    void cfgTmode3RawResponseReceived(const QByteArray &payload);
     void errorOccurred(const QString &message);
 
 private slots:
@@ -312,8 +248,8 @@ private:
     void handleNavSol(const QByteArray &payload);
     void handleNavDop(const QByteArray &payload);
     void handleNavPosllh(const QByteArray &payload);
-    void handleTimSvin(const QByteArray &payload);
-    void handleCfgTmodeResponse(const QByteArray &payload);
+    void handleNavSvin(const QByteArray &payload);
+    void handleCfgTmode3Response(const QByteArray &payload);
     void handleAck(const QByteArray &payload, bool acked);
     void handleMonVer(const QByteArray &payload);
 
@@ -323,7 +259,7 @@ private:
 
     // Staat voor requestAutoSurveyIn(): welke parameters te gebruiken ALS
     // het antwoord op de poll laat zien dat timeMode nog Disabled is. Puur
-    // eenmalig — gereset na de eerstvolgende CFG-TMODE-respons, dus een
+    // eenmalig — gereset na de eerstvolgende CFG-TMODE3-respons, dus een
     // toevallige latere poll (zou hier nooit vandaan komen, maar defensief)
     // triggert niet nog een keer.
     bool    m_autoSurveyInPending = false;
