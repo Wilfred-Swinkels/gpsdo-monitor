@@ -97,6 +97,11 @@ int main(int argc, char *argv[]) {
     std::printf("RX geopend op GPIO%d @ %d baud 8N1.\n", rxGpio, baud);
 
     if (!sendStr.empty()) {
+        // gpioWaveAddSerial/gpioWaveTxSend sturen de pin via DMA aan, maar
+        // zetten de GPIO zelf niet in output-mode -- zonder dit blijft de
+        // pin elektrisch input/high-Z en gebeurt er niets op de fysieke pin,
+        // ook al rapporteert pigpio verder geen fouten.
+        gpioSetMode(static_cast<unsigned>(txGpio), PI_OUTPUT);
         gpioWaveClear();
         const int added = gpioWaveAddSerial(
             static_cast<unsigned>(txGpio), static_cast<unsigned>(baud), 8, 2, 0,
