@@ -34,6 +34,12 @@ target_include_directories(gpsdo_core PUBLIC src)
 add_executable(gpsdo_test_cli src/main_test_cli.cpp)
 target_link_libraries(gpsdo_test_cli PRIVATE gpsdo_core)
 
+# Losstaand hardware-testprogramma voor de GEPLANDE FLL-software-seriële link
+# op GPIO5/6 (zie PROJECT_NOTES.md "Future plans") — rechtstreeks tegen
+# pigpio, geen Qt/gpsdo_core nodig. Niet bedoeld om permanent te blijven.
+add_executable(gpsdo_fll_gpio_test src/main_fll_gpio_test.cpp)
+target_link_libraries(gpsdo_fll_gpio_test PRIVATE pigpio pthread)
+
 # De echte QML-app. QML wordt bewust rechtstreeks van schijf geladen
 # (QUrl::fromLocalFile in app/main.cpp) i.p.v. via het Qt Resource System —
 # zie app/main.cpp voor de motivatie. QML_DIR geeft main.cpp het absolute
