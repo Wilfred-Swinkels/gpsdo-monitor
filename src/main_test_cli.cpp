@@ -31,6 +31,7 @@
 #include <QTextStream>
 #include <QDebug>
 #include <QStringList>
+#include <QTimer>
 
 #include "FllLink.h"
 #include "Mcp3426Adc.h"
@@ -48,6 +49,9 @@ int main(int argc, char *argv[]) {
     QCommandLineOption fllTxOpt("fll-gpio-tx", "BCM-GPIO Pi-TX naar de PIC18F2220 (VE2ZAZ-firmware), bit-bang via pigpio (huidige bedrading: 5)", "gpio");
     QCommandLineOption fllRxOpt("fll-gpio-rx", "BCM-GPIO Pi-RX vanaf de PIC18F2220 (huidige bedrading: 6)", "gpio");
     QCommandLineOption gpsOpt("gps", "Seriele poort naar de u-blox NEO-M8P (bv. /dev/serial0)", "device");
+    QCommandLineOption disableTimeModeOpt("disable-time-mode",
+        "Stuur eenmalig CFG-TMODE3 timeMode=Disabled naar de module (stopt een lopende Survey-In "
+        "op de module zelf, i.t.t. alleen de app afsluiten) en sluit daarna af.");
     QCommandLineOption adcOpt("adc", "I2C-device voor de MCP3426 (bv. /dev/i2c-1)", "device");
     QCommandLineOption adcAddrOpt("adc-addr", "I2C-adres van de MCP3426 in hex (default 0x68 = suffix A0)", "addr", "0x68");
     QCommandLineOption tsicOpt("tsic", "BCM-GPIO-nummer van de TSic 506F ZACwire-signaalpin (Wilfreds gekozen pin: 17)", "gpio", "17");
@@ -55,6 +59,7 @@ int main(int argc, char *argv[]) {
     parser.addOption(fllTxOpt);
     parser.addOption(fllRxOpt);
     parser.addOption(gpsOpt);
+    parser.addOption(disableTimeModeOpt);
     parser.addOption(adcOpt);
     parser.addOption(adcAddrOpt);
     parser.addOption(tsicOpt);
@@ -142,6 +147,12 @@ int main(int argc, char *argv[]) {
         if (!gpsLink.open(parser.value(gpsOpt))) {
             QTextStream(stderr) << "Kon GPS-seriele poort niet openen.\n";
             return 1;
+        }
+
+        if (parser.isSet(disableTimeModeOpt)) {
+            gpsLink.disableTimeMode();
+            QTextStream(stderr) << "CFG-TMODE3 timeMode=Disabled verstuurd.\n";
+            QTimer::singleShot(1000, &app, &QCoreApplication::quit);
         }
     }
 
