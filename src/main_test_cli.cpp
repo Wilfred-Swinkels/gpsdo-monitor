@@ -7,7 +7,7 @@
 // QML-app er staat.
 //
 // Gebruik:
-//   gpsdo_test_cli --fll /dev/ttyUSB0
+//   gpsdo_test_cli --fll-gpio-tx 5 --fll-gpio-rx 6
 //   gpsdo_test_cli --gps /dev/ttyUSB1
 //   gpsdo_test_cli --adc /dev/i2c-1 [--adc-addr 0x68]
 //   gpsdo_test_cli --tsic 17       (BCM-GPIO-nummer, niet de pinheader-positie —
@@ -16,7 +16,7 @@
 //   gpsdo_test_cli --bite 27      (BCM-GPIO-nummer van het BITE-lock-detect-
 //                                    signaal, Wilfreds besloten pin: 27, zie
 //                                    BiteLockDriver.h — NOG NIET hardware-getest)
-//   gpsdo_test_cli --fll /dev/ttyUSB0 --gps /dev/ttyUSB1
+//   gpsdo_test_cli --fll-gpio-tx 5 --fll-gpio-rx 6 --gps /dev/ttyUSB1
 //
 // --tsic/--bite vereisen root (pigpio praat rechtstreeks met /dev/gpiomem), dus:
 //   sudo ./build/gpsdo_test_cli --tsic 17 --bite 27
@@ -45,13 +45,15 @@ int main(int argc, char *argv[]) {
     parser.setApplicationDescription("GPSDO monitor - smoke test CLI (geen UI)");
     parser.addHelpOption();
 
-    QCommandLineOption fllOpt("fll", "Seriele poort naar de VE2ZAZ FLL-controller (bv. /dev/ttyUSB0)", "device");
+    QCommandLineOption fllTxOpt("fll-gpio-tx", "BCM-GPIO Pi-TX naar de PIC18F2220 (VE2ZAZ-firmware), bit-bang via pigpio (huidige bedrading: 5)", "gpio");
+    QCommandLineOption fllRxOpt("fll-gpio-rx", "BCM-GPIO Pi-RX vanaf de PIC18F2220 (huidige bedrading: 6)", "gpio");
     QCommandLineOption gpsOpt("gps", "Seriele poort naar de u-blox NEO-M8P (bv. /dev/serial0)", "device");
     QCommandLineOption adcOpt("adc", "I2C-device voor de MCP3426 (bv. /dev/i2c-1)", "device");
     QCommandLineOption adcAddrOpt("adc-addr", "I2C-adres van de MCP3426 in hex (default 0x68 = suffix A0)", "addr", "0x68");
     QCommandLineOption tsicOpt("tsic", "BCM-GPIO-nummer van de TSic 506F ZACwire-signaalpin (Wilfreds gekozen pin: 17)", "gpio", "17");
     QCommandLineOption biteOpt("bite", "BCM-GPIO-nummer van het BITE-lock-detect-signaal (Wilfreds besloten pin: 27)", "gpio", "27");
-    parser.addOption(fllOpt);
+    parser.addOption(fllTxOpt);
+    parser.addOption(fllRxOpt);
     parser.addOption(gpsOpt);
     parser.addOption(adcOpt);
     parser.addOption(adcAddrOpt);
@@ -59,13 +61,21 @@ int main(int argc, char *argv[]) {
     parser.addOption(biteOpt);
     parser.process(app);
 
-    if (!parser.isSet(fllOpt) && !parser.isSet(gpsOpt) && !parser.isSet(adcOpt) && !parser.isSet(tsicOpt) && !parser.isSet(biteOpt)) {
-        QTextStream(stderr) << "Geef minstens --fll, --gps, --adc, --tsic of --bite op. Zie --help.\n";
+    const bool fllRequested = parser.isSet(fllTxOpt) || parser.isSet(fllRxOpt);
+    if (!fllRequested && !parser.isSet(gpsOpt) && !parser.isSet(adcOpt) && !parser.isSet(tsicOpt) && !parser.isSet(biteOpt)) {
+        QTextStream(stderr) << "Geef minstens --fll-gpio-tx+--fll-gpio-rx, --gps, --adc, --tsic of --bite op. Zie --help.\n";
         return 1;
     }
 
     FllLink fllLink;
-    if (parser.isSet(fllOpt)) {
+    if (fllRequested) {
+        bool txOk = false, rxOk = false;
+        const int fllTxGpio = parser.value(fllTxOpt).toInt(&txOk);
+        const int fllRxGpio = parser.value(fllRxOpt).toInt(&rxOk);
+        if (!txOk || !rxOk) {
+            QTextStream(stderr) << "Geef zowel --fll-gpio-tx als --fll-gpio-rx op (geldige GPIO-nummers).\n";
+            return 1;
+        }
         QObject::connect(&fllLink, &FllLink::statusUpdated, [](const FllStatus &s) {
             qInfo().noquote() << QStringLiteral("FLL state=%1 dac=0x%2 freq=0x%3 accum=%4 sampleCnt=%5")
                                       .arg(s.state)
@@ -83,8 +93,8 @@ int main(int argc, char *argv[]) {
             qWarning().noquote() << QStringLiteral("FLL parse-fout (%1): %2").arg(reason, QString::fromLatin1(line));
         });
 
-        if (!fllLink.open(parser.value(fllOpt))) {
-            QTextStream(stderr) << "Kon FLL-seriele poort niet openen.\n";
+        if (!fllLink.open(fllTxGpio, fllRxGpio)) {
+            QTextStream(stderr) << "Kon FLL GPIO-link niet openen.\n";
             return 1;
         }
     }

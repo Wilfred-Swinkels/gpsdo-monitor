@@ -9,8 +9,18 @@
 // aan bij de "snel itereren"-werkwijze van dit hele project.
 //
 // Gebruik:
-//   gpsdo_app --fll /dev/ttyUSB0 --gps /dev/serial0 --tsic 17 \
+//   gpsdo_app --fll-gpio-tx 5 --fll-gpio-rx 6 --gps /dev/serial0 --tsic 17 \
 //             --adc /dev/i2c-1 --bite 27
+//
+// --fll-gpio-tx/--fll-gpio-rx: BCM-GPIO's naar/van de PIC18F2220
+// (VE2ZAZ-firmware) op Wilfreds HAT, bit-bang-seriëel via pigpio (4800 8N1
+// — zie FllLink.h). Vervangt de oude --fll <device>/USB-TTL-route volledig
+// nu de definitieve HAT-versie in aanbouw is. Beide samen opgeven, anders
+// blijft de FLL-tegel leeg. Vereist root.
+//
+// --skip-time-mode: sla TimeModeSupervisor over (geen Survey-In/Fixed-
+// afhandeling) — voor het testen van GPS-fix/satellietdata zonder een 24u-
+// Survey-In te starten of een bestaande te verstoren.
 //
 // --tsic <gpio>: BCM-GPIO van de TSic 506F ZACwire-temperatuursensor
 // ("Base plate"-tegel op Overview + de temperatuur-trendpagina) — vereist
@@ -87,8 +97,17 @@ int main(int argc, char *argv[]) {
     parser.setApplicationDescription("GPSDO monitor - LCARS-stijl UI");
     parser.addHelpOption();
 
-    QCommandLineOption fllOpt("fll", "Seriele poort naar de VE2ZAZ FLL-controller (bv. /dev/ttyUSB0)", "device");
+    QCommandLineOption fllTxOpt("fll-gpio-tx",
+        "BCM-GPIO-nummer van de Pi-TX-pin naar de PIC18F2220 (VE2ZAZ-firmware) op Wilfreds HAT, "
+        "bit-bang-seriëel via pigpio (geen hardware-UART) — huidige bedrading: 5. Vereist root. "
+        "Moet samen met --fll-gpio-rx opgegeven worden.", "gpio");
+    QCommandLineOption fllRxOpt("fll-gpio-rx",
+        "BCM-GPIO-nummer van de Pi-RX-pin vanaf de PIC18F2220 — huidige bedrading: 6.", "gpio");
     QCommandLineOption gpsOpt("gps", "Seriele poort naar de u-blox NEO-M8P (bv. /dev/serial0)", "device");
+    QCommandLineOption skipTimeModeOpt("skip-time-mode",
+        "Sla de automatische Survey-In/Fixed-afhandeling over (TimeModeSupervisor wordt niet "
+        "aangeroepen) — handig om GPS-fix/satellietdata te testen zonder een 24u-Survey-In te "
+        "starten/verstoren.");
     QCommandLineOption surveyInMinDurOpt("survey-in-min-duration-s",
         "Minimale Survey-In-duur in seconden, ongeacht hoe snel de gevraagde nauwkeurigheid al "
         "gehaald wordt (default: 86400 = 24 uur)", "seconds", "86400");
@@ -121,8 +140,10 @@ int main(int argc, char *argv[]) {
         "herstart). Relatief pad = t.o.v. de working directory (run.sh cd't naar de eigen "
         "scriptmap, dus in de praktijk de repo-root). Bestand wordt aangemaakt als het nog "
         "niet bestaat.", "pad", "lamp_history.csv");
-    parser.addOption(fllOpt);
+    parser.addOption(fllTxOpt);
+    parser.addOption(fllRxOpt);
     parser.addOption(gpsOpt);
+    parser.addOption(skipTimeModeOpt);
     parser.addOption(surveyInMinDurOpt);
     parser.addOption(surveyInAccOpt);
     parser.addOption(resetSurveyInOpt);
@@ -162,11 +183,20 @@ int main(int argc, char *argv[]) {
     // aangeroepen, dus er gebeurt niets.
     TimeModeSupervisor timeModeSupervisor(&gpsLink);
 
-    if (parser.isSet(fllOpt)) {
-        if (!fllLink.open(parser.value(fllOpt)))
-            QTextStream(stderr) << "Waarschuwing: kon FLL-seriele poort niet openen: " << parser.value(fllOpt) << "\n";
+    if (parser.isSet(fllTxOpt) && parser.isSet(fllRxOpt)) {
+        bool txOk = false, rxOk = false;
+        const int fllTxGpio = parser.value(fllTxOpt).toInt(&txOk);
+        const int fllRxGpio = parser.value(fllRxOpt).toInt(&rxOk);
+        if (!txOk || !rxOk) {
+            QTextStream(stderr) << "Waarschuwing: ongeldig --fll-gpio-tx/--fll-gpio-rx GPIO-nummer, FLL-tegel blijft leeg.\n";
+        } else if (!fllLink.open(fllTxGpio, fllRxGpio)) {
+            QTextStream(stderr) << "Waarschuwing: kon FLL GPIO-link niet openen (tx=" << fllTxGpio
+                                 << ", rx=" << fllRxGpio << ").\n";
+        }
+    } else if (parser.isSet(fllTxOpt) || parser.isSet(fllRxOpt)) {
+        QTextStream(stderr) << "Waarschuwing: --fll-gpio-tx en --fll-gpio-rx moeten samen opgegeven worden, FLL-tegel blijft leeg.\n";
     } else {
-        QTextStream(stderr) << "Waarschuwing: geen --fll opgegeven, FLL-tegel blijft leeg.\n";
+        QTextStream(stderr) << "Waarschuwing: geen --fll-gpio-tx/--fll-gpio-rx opgegeven, FLL-tegel blijft leeg.\n";
     }
 
     if (parser.isSet(tsicOpt)) {
@@ -274,47 +304,52 @@ int main(int argc, char *argv[]) {
 
     if (parser.isSet(gpsOpt)) {
         if (gpsLink.open(parser.value(gpsOpt))) {
-            const quint32 minDurationS = parser.value(surveyInMinDurOpt).toUInt();
-            const double accuracyM = parser.value(surveyInAccOpt).toDouble();
-            // Vereiste 3D-variantie in mm² = (gewenste stddev in mm)^2.
-            const double accuracyMm = accuracyM * 1000.0;
-            const quint32 varLimitMm2 = static_cast<quint32>(accuracyMm * accuracyMm);
-            const double thresholdM = parser.value(verifyThresholdOpt).toDouble();
+            if (parser.isSet(skipTimeModeOpt)) {
+                QTextStream(stderr) << "GPS Time Mode: overgeslagen (--skip-time-mode) — "
+                                        "alleen fix/satellietdata, geen Survey-In/Fixed-afhandeling.\n";
+            } else {
+                const quint32 minDurationS = parser.value(surveyInMinDurOpt).toUInt();
+                const double accuracyM = parser.value(surveyInAccOpt).toDouble();
+                // Vereiste 3D-variantie in mm² = (gewenste stddev in mm)^2.
+                const double accuracyMm = accuracyM * 1000.0;
+                const quint32 varLimitMm2 = static_cast<quint32>(accuracyMm * accuracyMm);
+                const double thresholdM = parser.value(verifyThresholdOpt).toDouble();
 
-            if (parser.isSet(resetSurveyInOpt)) {
-                // Bewuste "antenne verplaatst"-actie: eerst terug naar
-                // Disabled, zodat TimeModeSupervisor::begin() hieronder
-                // (die bij Disabled altijd een Survey-In start) gegarandeerd
-                // een verse meting start i.p.v. het oude resultaat te
-                // laten staan of eerst de automatische drempel-check te doen.
-                gpsLink.disableTimeMode();
-                QTextStream(stderr) << "Time Mode teruggezet naar Disabled (--reset-survey-in) — "
-                                        "start een verse Survey-In.\n";
-            }
-
-            // Altijd actief, geen CLI-vlag nodig — zie toelichting bovenaan
-            // dit bestand.
-            timeModeSupervisor.begin(minDurationS, varLimitMm2, thresholdM);
-            QTextStream(stderr) << "GPS Time Mode: automatische Survey-In/Fixed-verificatie AANGEVRAAGD "
-                                    "(min " << minDurationS << "s, doel-nauwkeurigheid " << accuracyM
-                                 << "m, verplaatsingsdrempel " << thresholdM << "m) — wacht op reactie "
-                                    "van de module...\n";
-
-            // Diagnostische timeout: als er na 5s nog steeds geen enkele
-            // CFG-TMODE-statusregel verschenen is (zie gotTimeModeResponse
-            // hierboven), reageert de module helemaal niet op onze
-            // statusvraag — dat is dus geen "niet actief"-resultaat maar
-            // een falende aanvraag, en dat verschil was zonder deze regel
-            // niet te zien in de logs.
-            QTimer::singleShot(5000, &app, [&gotTimeModeResponse]() {
-                if (!gotTimeModeResponse) {
-                    QTextStream(stderr) << "Waarschuwing: geen CFG-TMODE3-antwoord ontvangen binnen 5s -- "
-                                            "de module reageert niet op de Time Mode-statusvraag. Mogelijke "
-                                            "oorzaken: deze module ondersteunt Time Mode toch niet, of er is "
-                                            "een protocolprobleem. Zie ook of er een ACK/NAK-regel verschenen "
-                                            "is.\n";
+                if (parser.isSet(resetSurveyInOpt)) {
+                    // Bewuste "antenne verplaatst"-actie: eerst terug naar
+                    // Disabled, zodat TimeModeSupervisor::begin() hieronder
+                    // (die bij Disabled altijd een Survey-In start) gegarandeerd
+                    // een verse meting start i.p.v. het oude resultaat te
+                    // laten staan of eerst de automatische drempel-check te doen.
+                    gpsLink.disableTimeMode();
+                    QTextStream(stderr) << "Time Mode teruggezet naar Disabled (--reset-survey-in) — "
+                                            "start een verse Survey-In.\n";
                 }
-            });
+
+                // Altijd actief, geen CLI-vlag nodig — zie toelichting bovenaan
+                // dit bestand.
+                timeModeSupervisor.begin(minDurationS, varLimitMm2, thresholdM);
+                QTextStream(stderr) << "GPS Time Mode: automatische Survey-In/Fixed-verificatie AANGEVRAAGD "
+                                        "(min " << minDurationS << "s, doel-nauwkeurigheid " << accuracyM
+                                     << "m, verplaatsingsdrempel " << thresholdM << "m) — wacht op reactie "
+                                        "van de module...\n";
+
+                // Diagnostische timeout: als er na 5s nog steeds geen enkele
+                // CFG-TMODE-statusregel verschenen is (zie gotTimeModeResponse
+                // hierboven), reageert de module helemaal niet op onze
+                // statusvraag — dat is dus geen "niet actief"-resultaat maar
+                // een falende aanvraag, en dat verschil was zonder deze regel
+                // niet te zien in de logs.
+                QTimer::singleShot(5000, &app, [&gotTimeModeResponse]() {
+                    if (!gotTimeModeResponse) {
+                        QTextStream(stderr) << "Waarschuwing: geen CFG-TMODE3-antwoord ontvangen binnen 5s -- "
+                                                "de module reageert niet op de Time Mode-statusvraag. Mogelijke "
+                                                "oorzaken: deze module ondersteunt Time Mode toch niet, of er is "
+                                                "een protocolprobleem. Zie ook of er een ACK/NAK-regel verschenen "
+                                                "is.\n";
+                    }
+                });
+            }
         } else {
             QTextStream(stderr) << "Waarschuwing: kon GPS-seriele poort niet openen: " << parser.value(gpsOpt) << "\n";
         }

@@ -1,9 +1,23 @@
 #pragma once
 //
-// FllLink.h — seriële link + snel-lock-strategie voor de VE2ZAZ GPS Std FLL-controller.
+// FllLink.h — bit-bang-seriële link + snel-lock-strategie voor de VE2ZAZ
+// GPS Std FLL-controller (op Wilfreds HAT: een PIC18F2220 die de VE2ZAZ-
+// firmware draait, bereikt via GPIO i.p.v. een USB-TTL-adapter — de oude
+// QSerialPort/USB-route is verwijderd nu de definitieve HAT-versie in
+// aanbouw is, zie PROJECT_NOTES.md "Future plans -> HAT migration -> FLL").
 //
 // Gebaseerd op VE2ZAZ's "GPS-Derived 10MHz Frequency Standard — USER MANUAL v1.1"
 // (GPS_Std_UserMan_v1.1.pdf), secties 4.3, 4.4.2, 4.4.3, 4.4.4, 4.4.5, 5 en 6.
+//
+// Transport: 4800 8N1, via pigpio's bit-bang-seriëel (gpioWaveAddSerial voor
+// TX, gpioSerialReadOpen/gpioSerialRead voor RX, RX gepolld via een QTimer)
+// — dit is GEEN hardware-UART, dus QSerialPort is hier nooit toepasbaar.
+// Empirisch gevalideerd met het losse gpsdo_fll_gpio_test-programma vóór dit
+// hier kwam, inclusief de pigpio-valkuil dat de TX-GPIO EXPLICIET op
+// output-mode gezet moet worden (anders blijft de pin elektrisch input/
+// high-Z, ook al meldt pigpio verder geen fout). Root nodig (pigpio praat
+// rechtstreeks met /dev/gpiomem), deelt de proces-brede PigpioGuard met
+// Tsic506Driver/BiteLockDriver.
 //
 // Strategie in het kort (bronnen: zie .cpp):
 //  - Bij het openen wordt eerst afgewacht welke staat het apparaat al heeft
@@ -24,10 +38,10 @@
 //    verzinnen.
 //
 #include <QObject>
-#include <QSerialPort>
 #include <QByteArray>
 #include <QChar>
 #include <QList>
+#include <QTimer>
 
 // Eén geparste FLL-statusregel (handleiding sectie 5.1).
 // Voorbeeld ruwe string: L | U | 01FF6 | + | F | 67FC | 0120 | FFFD | 007D | 03
@@ -50,9 +64,11 @@ class FllLink : public QObject {
 public:
     explicit FllLink(QObject *parent = nullptr);
 
-    // Opent de seriële poort naar het VE2ZAZ-board. Baudrate/framing liggen
-    // vast door de hardware (handleiding sectie 5/7): 4800 8N1, geen flow control.
-    bool open(const QString &portName);
+    // Opent de bit-bang-seriële link naar de PIC18F2220 (VE2ZAZ-firmware) op
+    // Wilfreds HAT. txGpio/rxGpio zijn BCM-GPIO-nummers (huidige bedrading:
+    // TX=5 (Pi -> PIC-RX), RX=6 (PIC-TX -> Pi) — zie de toelichting
+    // bovenaan dit bestand).
+    bool open(int txGpio, int rxGpio);
     void close();
 
     enum class Phase { Acquisition, SteadyState };
@@ -82,7 +98,7 @@ signals:
     void parseError(const QByteArray &line, const QString &reason);
 
 private slots:
-    void onReadyRead();
+    void pollGpioRx();
 
 private:
     void beginAcquisitionPhase();
@@ -90,8 +106,16 @@ private:
     void handleLine(const QByteArray &line);
     static bool parseStatus(const QByteArray &line, FllStatus &out, QString &errorOut);
 
-    QSerialPort m_port;
-    QByteArray  m_rxBuffer;
+    void processIncomingBytes(const QByteArray &bytes);
+    void sendGpioBytes(const QByteArray &bytes);
+
+    QByteArray m_rxBuffer;
+
+    // --- GPIO-bit-bang-transport ------------------------------------------
+    int    m_txGpio = -1;
+    int    m_rxGpio = -1;
+    bool   m_pigpioReady = false;
+    QTimer m_gpioPollTimer;
 
     Phase m_phase = Phase::Acquisition;
     int   m_consecutiveLocked = 0;

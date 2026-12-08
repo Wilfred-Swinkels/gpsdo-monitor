@@ -48,5 +48,11 @@ export QT_QPA_EGLFS_HIDECURSOR=1
 # Wilfreds terechte opmerking dat 1 sample/uur zinloos is zolang de
 # geschiedenis niet herstarts overleeft — staat in .gitignore, dus die
 # groeit los van git pull/push.
-exec ./build/gpsdo_app --fll /dev/ttyUSB0 --gps /dev/serial0 --tsic 17 \
+#
+# --fll-gpio-tx 5 --fll-gpio-rx 6: vervangt sinds 2026-09-07 de oude
+# --fll /dev/ttyUSB0 (USB-TTL-adapter) — de FLL (PIC18F2220 met VE2ZAZ-
+# firmware op Wilfreds HAT) hangt nu rechtstreeks aan GPIO5/6, bit-bang-
+# seriëel via pigpio. Zie FllLink.h/PROJECT_NOTES.md voor de volledige
+# toelichting en de empirische validatie die hieraan voorafging.
+exec ./build/gpsdo_app --fll-gpio-tx 5 --fll-gpio-rx 6 --gps /dev/serial0 --tsic 17 \
     --adc /dev/i2c-1 --bite 27 "$@"

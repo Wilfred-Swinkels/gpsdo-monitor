@@ -38,22 +38,40 @@
 //    de echte GPS/VCXO-combinatie empirisch afgesteld zijn.
 
 #include "FllLink.h"
+#include "PigpioGuard.h"
 #include <QDebug>
 
+#include <pigpio.h>
+#include <unistd.h>
+
 FllLink::FllLink(QObject *parent) : QObject(parent) {
-    connect(&m_port, &QSerialPort::readyRead, this, &FllLink::onReadyRead);
+    connect(&m_gpioPollTimer, &QTimer::timeout, this, &FllLink::pollGpioRx);
 }
 
-bool FllLink::open(const QString &portName) {
-    m_port.setPortName(portName);
-    m_port.setBaudRate(4800);
-    m_port.setDataBits(QSerialPort::Data8);
-    m_port.setParity(QSerialPort::NoParity);
-    m_port.setStopBits(QSerialPort::OneStop);
-    m_port.setFlowControl(QSerialPort::NoFlowControl);
+bool FllLink::open(int txGpio, int rxGpio) {
+    m_txGpio = txGpio;
+    m_rxGpio = rxGpio;
 
-    if (!m_port.open(QIODevice::ReadWrite)) {
-        qWarning() << "FllLink: kon" << portName << "niet openen:" << m_port.errorString();
+    // Gedeelde, ref-getelde pigpio-init — zie PigpioGuard.h. Veilig samen
+    // met Tsic506Driver/BiteLockDriver, die in hetzelfde proces ook pigpio
+    // gebruiken.
+    if (!PigpioGuard::acquire()) {
+        qWarning() << "FllLink: pigpio-initialisatie faalde — draait dit proces als root, en is "
+                       "de pigpiod-daemon (indien geinstalleerd) uitgeschakeld?";
+        return false;
+    }
+    m_pigpioReady = true;
+
+    // Zonder dit blijft de TX-pin elektrisch input/high-Z en komt er NOOIT
+    // een signaal uit, ook al meldt pigpio verder geen fout — empirisch
+    // gevonden met gpsdo_fll_gpio_test (zie PROJECT_NOTES.md), gpioWaveAddSerial/
+    // gpioWaveTxSend zetten de GPIO-mode niet zelf.
+    gpioSetMode(static_cast<unsigned>(m_txGpio), PI_OUTPUT);
+
+    if (gpioSerialReadOpen(static_cast<unsigned>(m_rxGpio), 4800, 8) < 0) {
+        qWarning() << "FllLink: kon geen bit-bang serial-read openen op GPIO" << m_rxGpio;
+        PigpioGuard::release();
+        m_pigpioReady = false;
         return false;
     }
 
@@ -66,16 +84,61 @@ bool FllLink::open(const QString &portName) {
     // naar steady-state. Zie handleLine(): de eerste ontvangen statusregel
     // bepaalt of we de acquisitiefase starten of meteen steady-state aannemen.
     m_haveSeenFirstStatus = false;
+
+    // 200ms is ruim snel genoeg t.o.v. de ~16s-statusregel-cadans van de
+    // FLL — geen reden om vaker te pollen dan dit.
+    m_gpioPollTimer.start(200);
     return true;
 }
 
 void FllLink::close() {
-    m_port.close();
+    m_gpioPollTimer.stop();
+    gpioSerialReadClose(static_cast<unsigned>(m_rxGpio));
+    if (m_pigpioReady) {
+        PigpioGuard::release();
+        m_pigpioReady = false;
+    }
 }
 
 void FllLink::sendCommand(const QString &cmd) {
     // Handleiding sectie 6: hoofdletters, afgesloten met <CR><LF>.
-    m_port.write((cmd + QStringLiteral("\r\n")).toLatin1());
+    sendGpioBytes((cmd + QStringLiteral("\r\n")).toLatin1());
+}
+
+void FllLink::sendGpioBytes(const QByteArray &bytes) {
+    if (!m_pigpioReady || bytes.isEmpty())
+        return;
+
+    gpioWaveClear();
+    const int added = gpioWaveAddSerial(
+        static_cast<unsigned>(m_txGpio), 4800, 8, 2, 0,
+        static_cast<unsigned>(bytes.size()), const_cast<char *>(bytes.constData()));
+    if (added < 0) {
+        qWarning() << "FllLink: gpioWaveAddSerial faalde" << added;
+        return;
+    }
+    const int waveId = gpioWaveCreate();
+    if (waveId < 0) {
+        qWarning() << "FllLink: gpioWaveCreate faalde" << waveId;
+        return;
+    }
+    // FLL-commando's zijn kort (enkele tekens) en worden alleen tijdens
+    // fase-overgangen verstuurd, dus deze korte blocking-wacht (een paar ms
+    // bij 4800 baud) op de aanroepende (GUI-)thread is geen probleem --
+    // zelfde patroon als gpsdo_fll_gpio_test.
+    gpioWaveTxSend(static_cast<unsigned>(waveId), PI_WAVE_MODE_ONE_SHOT);
+    while (gpioWaveTxBusy())
+        usleep(1000);
+    gpioWaveDelete(static_cast<unsigned>(waveId));
+}
+
+void FllLink::pollGpioRx() {
+    char buf[256];
+    const int n = gpioSerialRead(static_cast<unsigned>(m_rxGpio), buf, sizeof(buf));
+    if (n > 0)
+        processIncomingBytes(QByteArray(buf, n));
+    else if (n < 0)
+        qWarning() << "FllLink: gpioSerialRead-fout" << n;
 }
 
 void FllLink::beginAcquisitionPhase() {
@@ -105,8 +168,8 @@ void FllLink::switchToSteadyStatePhase() {
     sendCommand(QString::fromLatin1(kSteadyStateCycle));
 }
 
-void FllLink::onReadyRead() {
-    m_rxBuffer += m_port.readAll();
+void FllLink::processIncomingBytes(const QByteArray &bytes) {
+    m_rxBuffer += bytes;
 
     int idx;
     while ((idx = m_rxBuffer.indexOf("\r\n")) != -1) {
