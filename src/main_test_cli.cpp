@@ -32,6 +32,7 @@
 #include <QDebug>
 #include <QStringList>
 #include <QTimer>
+#include <cmath>
 
 #include "FllLink.h"
 #include "Mcp3426Adc.h"
@@ -137,8 +138,10 @@ int main(int argc, char *argv[]) {
             qInfo().noquote() << "GPS MON-VER:" << sw << hw << ext.join(QStringLiteral(" | "));
         });
         QObject::connect(&gpsLink, &GpsLink::surveyInUpdated, [](const SurveyInStatus &s) {
-            qInfo().noquote() << QStringLiteral("GPS survey-in: duur=%1s metingen=%2 geldig=%3 actief=%4")
-                                      .arg(s.durationSec).arg(s.observations).arg(s.valid).arg(s.active);
+            const double accM = std::sqrt(static_cast<double>(s.meanVarMm2)) / 1000.0;
+            qInfo().noquote() << QStringLiteral("GPS survey-in: duur=%1s metingen=%2 geldig=%3 actief=%4 nauwkeurigheid=%5m")
+                                      .arg(s.durationSec).arg(s.observations).arg(s.valid).arg(s.active)
+                                      .arg(accM, 0, 'f', 3);
         });
         QObject::connect(&gpsLink, &GpsLink::errorOccurred, [](const QString &msg) {
             qWarning().noquote() << "GPS-fout:" << msg;
