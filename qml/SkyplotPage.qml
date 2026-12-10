@@ -378,6 +378,22 @@ Item {
                     function onObsLatChanged() { sky.requestPaint() }
                     function onObsLonChanged() { sky.requestPaint() }
                 }
+
+                // Nauwkeurigheid rechtsboven in de (lege) hoek van de
+                // polaire plot, op verzoek 10-12-2026 — zelfde tekstgrootte
+                // als "GPSDOMONITOR" in de hoofdheader (main.qml), zodat dit
+                // ook van een afstandje in één oogopslag leesbaar is.
+                Text {
+                    anchors.top: parent.top
+                    anchors.right: parent.right
+                    anchors.margins: 4 * page.uiScale
+                    text: gpsdoModel.surveyInAccuracyText
+                    color: page.colIce
+                    font.pixelSize: 22 * page.uiScale
+                    font.bold: true
+                    font.letterSpacing: 1 * page.uiScale
+                    z: 10
+                }
             }
 
             Row {
