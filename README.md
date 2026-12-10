@@ -12,9 +12,10 @@ uitgebreide projectoverzicht (Claude Project "GPSDRBO").
 De seriële link naar de VE2ZAZ FLL-controller is tegen echte hardware
 geverifieerd. De UBX-link is omgezet van de LEA-5T naar de u-blox NEO-M8P-2
 en nog niet op de echte module getest.
-De volledige UI staat er nu: **9 QML-schermen** (LCARS-stijl, 720×720,
+De volledige UI staat er nu: **10 QML-schermen** (LCARS-stijl, 720×720,
 swipebaar) — Overview, Skyplot, FLL-state, GPS-fix, analoge klok, digitale
-klok, nauwkeurigheid-trend, lampveroudering-trend en temperatuur-trend.
+klok, nauwkeurigheid-trend (Δf/f), lampveroudering-trend,
+temperatuur-trend en Survey-In-nauwkeurigheid-trend.
 
 De TSic 506F-temperatuursensor (GPIO17) is tegen echte hardware
 geverifieerd, inclusief recente fixes voor valse temperatuur-sprong-
@@ -85,15 +86,16 @@ het `eglfs`-platform-plugin, met de cursor uitgezet:
 
 ```sh
 QT_QPA_PLATFORM=eglfs QT_QPA_EGLFS_HIDECURSOR=1 ./build/gpsdo_app \
-    --fll /dev/ttyUSB0 --gps /dev/serial0 --tsic 17 --adc /dev/i2c-1 --bite 27
+    --fll-gpio-tx 5 --fll-gpio-rx 6 --gps /dev/serial0 --tsic 17 --adc /dev/i2c-1 --bite 27
 ```
 
-Opent een 720×720 venster met de swipebare 9-pagina-UI: Overview
+Opent een 720×720 venster met de swipebare 10-pagina-UI: Overview
 (lock-status LOCKED/UNLOCKED/HOLDOVER/DISABLED met LCARS-kleurcodering,
 Δf/f-nauwkeurigheid, DAC-waarde, 2×3 GPS-grid), Skyplot, FLL-state,
-GPS-fix, analoge klok, digitale klok, nauwkeurigheid-trend,
-lampveroudering-trend en temperatuur-trend. `--fll`, `--gps`, `--tsic`,
-`--adc` en `--bite` zijn allemaal optioneel — laat je er een weg, dan
+GPS-fix, analoge klok, digitale klok, nauwkeurigheid-trend (Δf/f),
+lampveroudering-trend, temperatuur-trend en Survey-In-nauwkeurigheid-
+trend. `--fll-gpio-tx`/`--fll-gpio-rx`, `--gps`, `--tsic`, `--adc` en
+`--bite` zijn allemaal optioneel — laat je er een weg, dan
 blijft het bijbehorende deel van het scherm op "—" staan i.p.v. dat het
 programma crasht. `--tsic`/`--bite` vereisen root (pigpio praat
 rechtstreeks met `/dev/gpiomem`).
@@ -170,19 +172,20 @@ sudo systemctl start gpsdo-monitor # weer aanzetten als je klaar bent
 ## Smoke-test zonder UI
 
 ```sh
-./build/gpsdo_test_cli --fll /dev/ttyUSB0
+sudo ./build/gpsdo_test_cli --fll-gpio-tx 5 --fll-gpio-rx 6   # PIC18F2220 (VE2ZAZ-firmware) op Wilfreds HAT
 ./build/gpsdo_test_cli --gps /dev/serial0
 ./build/gpsdo_test_cli --adc /dev/i2c-1
 sudo ./build/gpsdo_test_cli --tsic 17   # 17 = Wilfreds gekozen GPIO voor de TSic 506F
 sudo ./build/gpsdo_test_cli --bite 27   # 27 = BITE-lock-detect (Efratom LPRO-101 J1-pin 6)
-./build/gpsdo_test_cli --fll /dev/ttyUSB0 --gps /dev/serial0
+sudo ./build/gpsdo_test_cli --fll-gpio-tx 5 --fll-gpio-rx 6 --gps /dev/serial0
 ```
 
 Print live de FLL-statusregels, GPS-fix/satellietdata, ADC-spanningen,
 TSic506-temperatuur en/of BITE-lock-status naar stdout — handig om de
-bekabeling en drivers te verifiëren los van de UI. Welke `/dev/tty*` bij
-welk apparaat hoort: de VE2ZAZ (CH340-adapter) komt binnen als
-`/dev/ttyUSB0`, de u-blox NEO-M8P zit op de UART van de Pi (GPIO14 = TX,
+bekabeling en drivers te verifiëren los van de UI. De VE2ZAZ (PIC18F2220
+op Wilfreds HAT) hangt bit-bang-seriëel aan GPIO5 (Pi-TX)/GPIO6 (Pi-RX,
+vereist root voor pigpio), de u-blox NEO-M8P zit op de UART van de Pi
+(GPIO14 = TX,
 GPIO15 = RX, 9600 baud) en is `/dev/serial0`. Zet daarvoor de seriële poort
 aan en de login-console uit: `sudo raspi-config nonint do_serial_hw 0` en
 `sudo raspi-config nonint do_serial_cons 1`, daarna herstarten. De 1PPS komt
@@ -197,8 +200,9 @@ git pull && cmake --build build && ./run.sh
 
 ## Bestanden
 
-- `src/FllLink.h` / `src/FllLink.cpp` — seriële link + snel-lock-strategie
-  (M02/S000A → M01/S0200) voor de VE2ZAZ GPS Std FLL-controller.
+- `src/FllLink.h` / `src/FllLink.cpp` — bit-bang-seriële link (GPIO5/6 via
+  pigpio, PIC18F2220 met VE2ZAZ-firmware op Wilfreds HAT) + snel-lock-
+  strategie (M02/S000A → M01/S0200) voor de VE2ZAZ GPS Std FLL-controller.
 - `src/GpsLink.h` / `src/GpsLink.cpp` — UBX-link naar de u-blox NEO-M8P-2:
   NAV-SVINFO (skyplot, per-satelliet CN0), NAV-SOL + NAV-DOP (fix-type,
   aantal satellieten, HDOP/PDOP), plus GPS Time Mode (Survey-In/Fixed
@@ -255,6 +259,10 @@ git pull && cmake --build build && ./run.sh
   zoom in dagen), los van de live Overview-waarde — wacht op de MCP3426.
 - `qml/TemperatureTrendPage.qml` — pagina 9: "Base plate"-temperatuur-trend
   (TSic 506F), zelfde readout+zoom+chart-patroon als AccuracyTrendPage.
+- `qml/SurveyAccuracyTrendPage.qml` — pagina 10: GPS Survey-In-3D-
+  nauwkeurigheid-trend (lineair, zoom in uren), uit
+  `gpsdoModel.surveyInAccHistory` — leegt zichzelf bij elke verse
+  Survey-In-start (zie `GpsdoModel::onSurveyIn()`).
 - `qml/TrendChart.qml` — herbruikbare Canvas-trendgrafiek (log-Y en
   lineair-Y) met raster, asaanduidingen en tooltip-op-tik/sleep.
 - `qml/DataTile.qml` — herbruikbare waarde-boven/label-onder-tegel voor

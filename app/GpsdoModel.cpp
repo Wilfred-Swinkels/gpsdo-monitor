@@ -211,8 +211,33 @@ void GpsdoModel::onGpsSatellites(const QList<GpsSatellite> &satellites) {
 }
 
 void GpsdoModel::onSurveyIn(const SurveyInStatus &status) {
+    const quint32 previousDuration = m_surveyIn.durationSec;
     m_surveyIn = status;
     emit surveyInChanged();
+
+    if (status.durationSec < previousDuration) {
+        // De module's eigen duur-teller is teruggevallen -- dit is een
+        // NIEUWE Survey-In (bv. na --reset-survey-in of een handmatige
+        // herstart), niet een voortzetting. Oude geschiedenis hoort daar
+        // niet meer bij: anders toont de grafiek een misleidende sprong
+        // tussen twee losse pogingen (bv. een slechte-antenne-periode
+        // gevolgd door een verse start met een andere antenne).
+        m_surveyInAccHistory.clear();
+        m_lastSurveyInHistoryEpoch = 0.0;
+        emit surveyInAccHistoryChanged();
+    }
+
+    if (status.active || status.valid) {
+        const double epoch = QDateTime::currentMSecsSinceEpoch() / 1000.0;
+        // NAV-SVIN komt ~1x/seconde binnen; dat zou bij een meerdere-uren-
+        // tot-dagen-durende Survey-In al snel tienduizenden punten geven.
+        // 1 punt per 30s is ruim genoeg voor een trend over uren/dagen.
+        if (m_lastSurveyInHistoryEpoch <= 0.0 || epoch - m_lastSurveyInHistoryEpoch >= 30.0) {
+            const double accuracyM = std::sqrt(static_cast<double>(status.meanVarMm2)) / 1000.0;
+            pushSurveyInAccHistoryPoint(epoch, accuracyM);
+            m_lastSurveyInHistoryEpoch = epoch;
+        }
+    }
 }
 
 void GpsdoModel::onRawFllLine(const QByteArray &line) {
@@ -563,6 +588,22 @@ void GpsdoModel::pushAccHistoryPoint() {
     }
 
     emit accHistoryChanged();
+}
+
+void GpsdoModel::pushSurveyInAccHistoryPoint(double epoch, double accuracyM) {
+    QVariantMap point;
+    point.insert(QStringLiteral("t"), epoch);
+    point.insert(QStringLiteral("v"), accuracyM);
+    m_surveyInAccHistory.append(point);
+
+    // Geen 24u-tijd-cutoff zoals accHistory (een Survey-In duurt zelf vaak
+    // al rond de 24u of langer) -- de 30s-sample-afstand hierboven houdt
+    // dit sowieso al klein (max. ~2880 punten per 24u), een harde cap is
+    // alleen een defensieve backstop.
+    while (m_surveyInAccHistory.size() > 8000)
+        m_surveyInAccHistory.removeFirst();
+
+    emit surveyInAccHistoryChanged();
 }
 
 // --- NEO-M8P / GpsLink ------------------------------------------------

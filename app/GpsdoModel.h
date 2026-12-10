@@ -76,6 +76,15 @@ class GpsdoModel : public QObject {
     Q_PROPERTY(QString surveyInDurationText READ surveyInDurationText NOTIFY surveyInChanged)
     Q_PROPERTY(QString surveyInAccuracyText READ surveyInAccuracyText NOTIFY surveyInChanged)
     Q_PROPERTY(int surveyInObservations READ surveyInObservations NOTIFY surveyInChanged)
+    // Geschiedenis van de Survey-In-nauwkeurigheid (meter) voor de
+    // trendpagina — {t, v}, zelfde vorm als accHistory/tempHistory. Gepusht
+    // met een throttle (zie pushSurveyInAccHistoryPoint() in de .cpp) omdat
+    // NAV-SVIN met ~1Hz binnenkomt en een Survey-In uren tot dagen duurt.
+    // Wordt geleegd zodra de module's eigen duur-teller terugvalt (nieuwe
+    // Survey-In gestart, bv. na --reset-survey-in of handmatig opnieuw
+    // beginnen) — anders toont de grafiek een misleidende sprong tussen twee
+    // losse pogingen.
+    Q_PROPERTY(QVariantList surveyInAccHistory READ surveyInAccHistory NOTIFY surveyInAccHistoryChanged)
 
     // --- MCP3426 / lamp-/xtal-spanning — bekabeld en gekoppeld 18-08-2026 ---
     // CH1 = LAMP VOLTS (J1-pin 5), CH2 = CRYSTAL VOLTS MONITOR (J1-pin 9),
@@ -196,6 +205,7 @@ public:
     QString surveyInDurationText() const;
     QString surveyInAccuracyText() const;
     int surveyInObservations() const { return static_cast<int>(m_surveyIn.observations); }
+    QVariantList surveyInAccHistory() const { return m_surveyInAccHistory; }
 
     bool hasAdcData() const { return m_hasLampData || m_hasXtalData; }
     QString lampVoltageText() const;
@@ -216,6 +226,7 @@ signals:
     void fllChanged();
     void gpsChanged();
     void surveyInChanged();
+    void surveyInAccHistoryChanged();
     void adcChanged();
     void lockAcquired();
     void lockLost();
@@ -241,6 +252,7 @@ private:
     double computeAccuracyValue() const; // Δf/f als kommagetal, uit m_fllStatus
     double computeAccuracyAvgValue() const; // lopend gemiddelde sinds huidige L-periode
     void pushAccHistoryPoint();
+    void pushSurveyInAccHistoryPoint(double epoch, double accuracyM);
     void pushTempHistoryPoint(double celsius);
     void pushLampHistoryPoint(double voltage);
 
@@ -279,6 +291,11 @@ private:
     GpsFix m_gpsFix;
     QList<GpsSatellite> m_satellites;
     SurveyInStatus m_surveyIn;
+    QVariantList m_surveyInAccHistory;
+    // Epoch (seconden) van het laatst gepushte surveyInAccHistory-punt —
+    // throttle, zie pushSurveyInAccHistoryPoint() in de .cpp. 0 = nog nooit
+    // gepusht.
+    double m_lastSurveyInHistoryEpoch = 0.0;
     QString m_rawFllLine;
 
     // Lopend gemiddelde van computeAccuracyValue(), alleen opgebouwd tijdens

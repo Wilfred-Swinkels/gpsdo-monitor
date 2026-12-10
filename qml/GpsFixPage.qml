@@ -74,7 +74,10 @@ Item {
                     height: tilesRow.height
                     uiScale: page.uiScale; colTile: page.colTile; colBorder: page.colBorder
                     colInkDim: page.colInkDim; colIce: page.colIce
-                    label: "HDOP"; value: gpsdoModel.hasGpsData ? gpsdoModel.hdopText : "—"
+                    // Survey-In-nauwkeurigheid i.p.v. HDOP (op verzoek,
+                    // 10-12-2026) -- zelfde waarde als in de Survey-In-
+                    // statusregel hieronder, hier als snel-afleesbare tegel.
+                    label: "NAUWKEURIGHEID"; value: gpsdoModel.surveyInAccuracyText
                 }
                 DataTile {
                     width: (tilesRow.width - 2 * tilesRow.spacing) / 3
