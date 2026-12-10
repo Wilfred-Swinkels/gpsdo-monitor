@@ -13,3 +13,21 @@ CMakeCache.txt
 
 # Persistente runtime-data, geen broncode (zie GpsdoModel::loadLampHistory()).
 lamp_history.csv
+
+# Datasheets/software van derden (10-12-2026) -- te groot en/of auteursrecht
+# van anderen om in git/GitHub te zetten; blijven lokaal in docs/ staan, zie
+# docs/EXTERNAL_REFERENCES.md voor de downloadbronnen. DP0501 RTK GNSS.pdf
+# staat hier NIET op (geen stabiele publieke bron gevonden), die blijft dus
+# wel gewoon in git.
+docs/Efratom_LPRO_101_Repair_Guide.pdf
+docs/Efratom_LPRO_Repair_Guide.pdf
+docs/GPSDO_VE2ZAZ_YO4HFU.pdf
+docs/GPS_Std_MonTrol_v4_Setup.exe
+docs/GPS_Std_UserMan_v1.1.pdf
+docs/GPS_Std_v4.zip
+docs/LPRO-101.pdf
+docs/Multi-Cause Degradation Path Model A Case Study on Rubidium Lamp.pdf
+docs/TSIC.PDF
+docs/efratom_model_frs_lamp_assembly_repair.pdf
+docs/u-blox5_protocol_specifications.pdf
+docs/u_blox_5_NMEA_UBX_Protocol_Specification.pdf

@@ -1,0 +1,30 @@
+
+
+
+git add -A
+git commit -m "temp en voltage metingen"
+git push
+
+
+
+git pull && rm -rf build && cmake -B build && cmake --build build
+
+git pull && cmake -B build && cmake --build build
+
+
+cd /gpsdo-monitor
+QT_QPA_PLATFORM=eglfs QT_QPA_EGLFS_HIDECURSOR=1 ./build/gpsdo_app --fll /dev/ttyUSB0 --gps /dev/ttyACM0
+
+
+start:
+
+gpsdo-monitor
+
+
+stop:
+
+sudo systemctl stop gpsdo-monitor
+
+
+
+
