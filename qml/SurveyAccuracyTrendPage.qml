@@ -144,7 +144,10 @@ Item {
                 fillColor: page.colIce
                 gridColor: "#3a3f52"
                 labelColor: page.colInkDim
-                valueFormatter: function (v) { return v.toFixed(1) }
+                // 2 decimalen i.p.v. 1: de nauwkeurigheid hangt vaak dicht
+                // bij elkaar (bv. 1,12-1,13m), met 1 decimaal zou elke
+                // rasterlijn hetzelfde afgeronde label tonen.
+                valueFormatter: function (v) { return v.toFixed(2) }
                 timeFormatter: function (t) {
                     var d = new Date(t * 1000)
                     return Qt.formatTime(d, "hh:mm")
