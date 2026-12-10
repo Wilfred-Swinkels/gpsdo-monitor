@@ -203,6 +203,54 @@ void GpsdoModel::onGpsFix(const GpsFix &fix) {
     m_lastGpsActivityEpoch = QDateTime::currentMSecsSinceEpoch() / 1000.0;
     m_gpsFix = fix;
     emit gpsChanged();
+
+    // Positie-deviatie-track (Skyplot-overlay) — alleen zinvol met zowel een
+    // ECEF-positie (NAV-SOL) als lat/lon (NAV-POSLLH, nodig als referentie-
+    // hoek voor de Oost/Noord-rotatie hieronder).
+    if (fix.hasEcef && fix.hasPosition) {
+        m_ecefHistory.append({fix.ecefXcm / 100.0, fix.ecefYcm / 100.0, fix.ecefZcm / 100.0});
+        while (m_ecefHistory.size() > kPositionDeviationHistoryCap)
+            m_ecefHistory.removeFirst();
+        updatePositionDeviationTrack(fix.latitudeDeg, fix.longitudeDeg);
+    }
+}
+
+// Herberekent positionDeviationTrack: elk punt in m_ecefHistory uitgedrukt
+// als lokale Oost/Noord-offset (meter) t.o.v. het ALLERLAATSTE punt (dus
+// niet t.o.v. een vast gemiddelde) — op verzoek 10-12-2026: "het referentie
+// punt is de laatst binnengekomen positie, de rest van het spoor wordt
+// steeds verplaatst". Standaard ECEF->lokaal-ENU-rotatie met de breedte-/
+// lengtegraad van het referentiepunt zelf (rotatiehoek verandert per
+// definitie verwaarloosbaar tussen opeenvolgende fixes op deze schaal, dus
+// één rotatiematrix voor de hele buffer volstaat).
+void GpsdoModel::updatePositionDeviationTrack(double latDeg, double lonDeg) {
+    if (m_ecefHistory.isEmpty()) {
+        m_positionDeviationTrack.clear();
+        emit positionDeviationTrackChanged();
+        return;
+    }
+
+    const EcefPointM &ref = m_ecefHistory.constLast();
+    const double latRad = qDegreesToRadians(latDeg);
+    const double lonRad = qDegreesToRadians(lonDeg);
+    const double sinLat = std::sin(latRad), cosLat = std::cos(latRad);
+    const double sinLon = std::sin(lonRad), cosLon = std::cos(lonRad);
+
+    QVariantList track;
+    track.reserve(m_ecefHistory.size());
+    for (const EcefPointM &p : m_ecefHistory) {
+        const double dx = p.xm - ref.xm;
+        const double dy = p.ym - ref.ym;
+        const double dz = p.zm - ref.zm;
+        const double east = -sinLon * dx + cosLon * dy;
+        const double north = -sinLat * cosLon * dx - sinLat * sinLon * dy + cosLat * dz;
+        QVariantMap pt;
+        pt.insert(QStringLiteral("e"), east);
+        pt.insert(QStringLiteral("n"), north);
+        track.append(pt);
+    }
+    m_positionDeviationTrack = track;
+    emit positionDeviationTrackChanged();
 }
 
 void GpsdoModel::onGpsSatellites(const QList<GpsSatellite> &satellites) {

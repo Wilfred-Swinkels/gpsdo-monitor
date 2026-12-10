@@ -1,9 +1,10 @@
 import QtQuick 2.15
 
-// GpsFixPage.qml — pagina 4: fix type / HDOP / sats gebruikt als 3 tiles,
-// gevolgd door een balkendiagram met de top-8 satellieten gesorteerd op
-// CN0 (signaalsterkte), zelfde ".bar-chart"/".bar-row" opbouw als de
-// HTML-mockup.
+// GpsFixPage.qml — pagina 4: fix type / nauwkeurigheid / sats gebruikt als
+// 3 tiles, gevolgd door een verticaal staafdiagram (op verzoek 10-12-2026,
+// i.p.v. de vorige horizontale top-8-balkjes) met ALLE zichtbare
+// satellieten, gesorteerd op SVID (stabiele volgorde — anders springen de
+// kolommen steeds om bij elke CN0-wijziging) i.p.v. beperkt tot de top 8.
 
 Item {
     id: page
@@ -18,7 +19,7 @@ Item {
     property color colGold: "#f3714f"
     property color colIce: "#80c8ec"
 
-    property var topSats: []
+    property var allSats: []
 
     function cn0Color(cn0) {
         var stops = ["#0d1f28", "#164a5c", "#1f7a93", "#3fa8c4", "#80c8ec"]
@@ -26,17 +27,17 @@ Item {
         return stops[Math.max(0, idx)]
     }
 
-    function updateTopSats() {
+    function updateAllSats() {
         var sats = (gpsdoModel.satellites || []).slice()
-        sats.sort(function (a, b) { return b.cno - a.cno })
-        page.topSats = sats.slice(0, 8)
+        sats.sort(function (a, b) { return a.svid - b.svid })
+        page.allSats = sats
     }
 
     Connections {
         target: gpsdoModel
-        function onGpsChanged() { page.updateTopSats() }
+        function onGpsChanged() { page.updateAllSats() }
     }
-    Component.onCompleted: page.updateTopSats()
+    Component.onCompleted: page.updateAllSats()
 
     Rectangle {
         anchors.fill: parent
@@ -114,71 +115,65 @@ Item {
                 font.family: "monospace"
             }
 
-            // --- balkendiagram --------------------------------------------
-            // Subtitel "Signaalsterkte per satelliet (CN0)" op verzoek
-            // verwijderd — de balkjes met dB-waarden erachter spreken voor
-            // zich, geen extra uitleg nodig.
-            Column {
+            // --- verticaal staafdiagram, alle satellieten -------------------
+            Item {
                 id: barChart
                 width: parent.width
                 height: parent.height - 24 * page.uiScale - tilesRow.height - surveyInStatus.height - 3 * (10 * page.uiScale)
-                spacing: 4 * page.uiScale
 
-                Repeater {
-                    model: page.topSats
-                    delegate: Item {
-                        width: barChart.width
-                        height: Math.max(14 * page.uiScale, (barChart.height - 7 * barChart.spacing) / 8)
+                Row {
+                    anchors.fill: parent
+                    spacing: 2 * page.uiScale
 
-                        Row {
-                            anchors.fill: parent
-                            spacing: 8 * page.uiScale
+                    Repeater {
+                        model: page.allSats
+                        delegate: Column {
+                            width: (barChart.width - (Math.max(1, page.allSats.length) - 1) * 2 * page.uiScale)
+                                   / Math.max(1, page.allSats.length)
+                            height: barChart.height
+                            spacing: 2 * page.uiScale
 
-                            Text {
-                                width: 34 * page.uiScale
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "G" + modelData.svid
-                                color: page.colInk
-                                font.family: "monospace"
-                                font.pixelSize: 12 * page.uiScale
-                                font.bold: true
-                            }
-
-                            Rectangle {
-                                id: track
-                                width: parent.width - 34 * page.uiScale - 46 * page.uiScale - 2 * 8 * page.uiScale
-                                height: 10 * page.uiScale
-                                anchors.verticalCenter: parent.verticalCenter
-                                radius: height / 2
-                                color: page.colSurface
-                                border.width: 1
-                                border.color: page.colBorder
-                                clip: true
+                            Item {
+                                width: parent.width
+                                height: parent.height - label.height - parent.spacing
 
                                 Rectangle {
-                                    height: parent.height
-                                    width: parent.width * Math.min(1, modelData.cno / 50)
-                                    radius: height / 2
+                                    anchors.fill: parent
+                                    color: page.colSurface
+                                    border.width: 1
+                                    border.color: page.colBorder
+                                }
+                                Rectangle {
+                                    anchors.bottom: parent.bottom
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    width: Math.max(1, parent.width - 2)
+                                    height: Math.max(2, (parent.height - 2) * Math.min(1, modelData.cno / 50))
+                                    // Actief in de fix -> felle rand, net als
+                                    // de felgele markering op de Skyplot-
+                                    // pagina — in één oogopslag te zien welke
+                                    // kolommen daadwerkelijk meetellen.
                                     color: page.cn0Color(modelData.cno)
+                                    border.width: modelData.usedInFix ? 1.5 : 0
+                                    border.color: page.colIce
                                 }
                             }
 
                             Text {
-                                width: 46 * page.uiScale
-                                anchors.verticalCenter: parent.verticalCenter
-                                horizontalAlignment: Text.AlignRight
-                                text: modelData.cno.toFixed(0) + " dB"
-                                color: page.colInkDim
+                                id: label
+                                width: parent.width
+                                horizontalAlignment: Text.AlignHCenter
+                                text: modelData.svid
+                                color: modelData.usedInFix ? page.colIce : page.colInkDim
                                 font.family: "monospace"
-                                font.pixelSize: 11 * page.uiScale
+                                font.pixelSize: 8 * page.uiScale
                             }
                         }
                     }
                 }
 
                 Text {
-                    visible: page.topSats.length === 0
-                    width: barChart.width
+                    visible: page.allSats.length === 0
+                    anchors.centerIn: parent
                     text: "geen satellietdata"
                     color: page.colInkDim
                     font.pixelSize: 12 * page.uiScale

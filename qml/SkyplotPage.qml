@@ -5,6 +5,15 @@ import QtQuick 2.15
 // (signaalsterkte). Canvas-based, zelfde polaire projectie als de SVG-versie
 // in de HTML-mockup (elevatie 90°=midden, 0°=rand; noord boven).
 //
+// Positie-deviatie-track (groen, op verzoek 10-12-2026, vgl. de "Deviation
+// Map" in u-center): hergebruikt hetzelfde middelpunt/dezelfde cirkels als
+// de elevatie-rings hierboven, maar dan met een eigen, auto-schalende
+// afstandsbetekenis (zie GpsdoModel::positionDeviationTrack()/
+// updatePositionDeviationTrack()). Het laatst binnengekomen punt staat
+// altijd in het midden — oudere punten schuiven daar per nieuwe fix
+// opnieuw omheen, in plaats van tegen een vast referentiepunt (zoals het
+// Survey-In-gemiddelde) te worden uitgezet.
+//
 // Sterrenbeelden-overlay ("ster, draadje, ster"): een kleine, echte
 // sterrencatalogus (J2000 RA/Dec, uit vaste-sterren-referentietabellen) die
 // via de klassieke Local-Sidereal-Time-formule naar Alt/Az wordt omgerekend
@@ -187,6 +196,7 @@ Item {
                 width: parent.width
                 height: parent.height - pageTitle.height - legend.height - meta.height - 3 * (8 * page.uiScale)
                 property var sats: gpsdoModel.satellites
+                property var devTrack: gpsdoModel.positionDeviationTrack
 
                 onPaint: {
                     var ctx = getContext("2d")
@@ -215,6 +225,76 @@ Item {
                     for (var i = 0; i < 4; i++) {
                         var p = polar(-10, i * 90)
                         ctx.fillText(dirs[i], p[0], p[1] + 4 * page.uiScale)
+                    }
+
+                    // --- positie-deviatie-track (groen), op verzoek 10-12-2026 --
+                    // Hergebruikt dezelfde cirkels/middelpunt als de elevatie-
+                    // rings hierboven, maar dan met een eigen, auto-schalende
+                    // afstandsbetekenis: het laatst binnengekomen punt (uit
+                    // gpsdoModel.positionDeviationTrack, zie GpsdoModel.cpp
+                    // voor de ECEF->lokaal-Oost/Noord-omrekening) staat altijd
+                    // in het midden, oudere punten schuiven daar steeds
+                    // omheen. Schaal = grootste afstand in de huidige buffer
+                    // (met 5cm als praktische ondergrens, zie kMinDeviationScaleM
+                    // hieronder) — dus de cirkels "zoomen in" naarmate de
+                    // Survey-In-nauwkeurigheid verbetert.
+                    var track = sky.devTrack || []
+                    if (track.length > 0) {
+                        var kMinDeviationScaleM = 0.05
+                        var maxDist = kMinDeviationScaleM
+                        for (var td = 0; td < track.length; td++) {
+                            var dd = Math.sqrt(track[td].e * track[td].e + track[td].n * track[td].n)
+                            if (dd > maxDist) maxDist = dd
+                        }
+                        maxDist *= 1.15 // lucht zodat het buitenste punt niet exact op de rand valt
+
+                        function devPixel(e, n) {
+                            var scale = R / maxDist
+                            return [cx + e * scale, cy - n * scale]
+                        }
+                        function fmtDist(m) {
+                            return m < 1 ? (m * 100).toFixed(0) + "cm" : m.toFixed(2) + "m"
+                        }
+
+                        // Labels bij dezelfde 3 niet-nul elevatie-cirkels,
+                        // maar dan met de deviatie-afstand voor DEZE schaal.
+                        ctx.fillStyle = "#6fcf6f"
+                        ctx.font = (9 * page.uiScale) + "px monospace"
+                        ctx.textAlign = "left"
+                        ;[1 / 3, 2 / 3, 1].forEach(function (frac) {
+                            var rad = R * frac
+                            var lx = cx + rad * Math.cos(Math.PI * 1.25)
+                            var ly = cy + rad * Math.sin(Math.PI * 1.25)
+                            ctx.fillText(fmtDist(maxDist * frac), lx + 2 * page.uiScale, ly)
+                        })
+
+                        ctx.lineWidth = 1.2 * page.uiScale
+                        ctx.strokeStyle = "rgba(111,207,111,0.5)"
+                        ctx.beginPath()
+                        for (var ti = 0; ti < track.length; ti++) {
+                            var tp = devPixel(track[ti].e, track[ti].n)
+                            if (ti === 0) ctx.moveTo(tp[0], tp[1]); else ctx.lineTo(tp[0], tp[1])
+                        }
+                        ctx.stroke()
+
+                        for (var tj = 0; tj < track.length; tj++) {
+                            var pp = devPixel(track[tj].e, track[tj].n)
+                            var alpha = 0.25 + 0.75 * (tj / Math.max(1, track.length - 1))
+                            ctx.beginPath()
+                            ctx.arc(pp[0], pp[1], 2.2 * page.uiScale, 0, 2 * Math.PI)
+                            ctx.fillStyle = "rgba(111,207,111," + alpha + ")"
+                            ctx.fill()
+                        }
+
+                        // Het referentiepunt (= het nieuwste punt) ligt per
+                        // definitie altijd op (cx,cy) -- expliciet gemarkeerd.
+                        ctx.beginPath()
+                        ctx.arc(cx, cy, 3.5 * page.uiScale, 0, 2 * Math.PI)
+                        ctx.fillStyle = "#aef5ae"
+                        ctx.fill()
+                        ctx.strokeStyle = "#000000"
+                        ctx.lineWidth = 1
+                        ctx.stroke()
                     }
 
                     // --- sterrenbeelden: "ster, draadje, ster" --------------
@@ -288,6 +368,7 @@ Item {
                 }
 
                 onSatsChanged: requestPaint()
+                onDevTrackChanged: requestPaint()
                 onWidthChanged: requestPaint()
                 onHeightChanged: requestPaint()
                 Connections {

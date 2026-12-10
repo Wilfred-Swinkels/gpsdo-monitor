@@ -68,6 +68,17 @@ class GpsdoModel : public QObject {
     Q_PROPERTY(double gpsLatitude READ gpsLatitude NOTIFY gpsChanged)
     Q_PROPERTY(double gpsLongitude READ gpsLongitude NOTIFY gpsChanged)
 
+    // Positie-deviatie-track (Skyplot-pagina, op verzoek 10-12-2026): de
+    // laatste kPositionDeviationHistoryCap ECEF-posities, uitgedrukt als
+    // lokale Oost/Noord-offset in METER t.o.v. de MEEST RECENTE positie —
+    // dus geen vast referentiepunt (zoals het Survey-In-gemiddelde), het
+    // spoor "schuift" bij elke nieuwe fix opnieuw mee t.o.v. dat nieuwste
+    // punt. Lijst van {e, n} (beide double, meter), oudste eerst. QML bepaalt
+    // zelf de auto-schaal (grootste afstand in de lijst, met een
+    // praktische ondergrens) — zie updatePositionDeviationTrack() in de .cpp
+    // en SkyplotPage.qml voor de rendering.
+    Q_PROPERTY(QVariantList positionDeviationTrack READ positionDeviationTrack NOTIFY positionDeviationTrackChanged)
+
     // Time Mode Survey-In-voortgang (UBX-NAV-SVIN) — start automatisch
     // zodra --gps opgegeven is (zie main.cpp/TimeModeSupervisor.h). Blijft
     // op de "geen data"-staat staan zolang er nog geen Survey-In geweest is.
@@ -199,6 +210,7 @@ public:
     bool hasGpsPosition() const { return m_gpsFix.hasPosition; }
     double gpsLatitude() const { return m_gpsFix.latitudeDeg; }
     double gpsLongitude() const { return m_gpsFix.longitudeDeg; }
+    QVariantList positionDeviationTrack() const { return m_positionDeviationTrack; }
 
     bool surveyInActive() const { return m_surveyIn.active; }
     bool surveyInValid() const { return m_surveyIn.valid; }
@@ -227,6 +239,7 @@ signals:
     void gpsChanged();
     void surveyInChanged();
     void surveyInAccHistoryChanged();
+    void positionDeviationTrackChanged();
     void adcChanged();
     void lockAcquired();
     void lockLost();
@@ -253,6 +266,7 @@ private:
     double computeAccuracyAvgValue() const; // lopend gemiddelde sinds huidige L-periode
     void pushAccHistoryPoint();
     void pushSurveyInAccHistoryPoint(double epoch, double accuracyM);
+    void updatePositionDeviationTrack(double latDeg, double lonDeg);
     void pushTempHistoryPoint(double celsius);
     void pushLampHistoryPoint(double voltage);
 
@@ -290,6 +304,15 @@ private:
     FllStatus m_fllStatus;
     GpsFix m_gpsFix;
     QList<GpsSatellite> m_satellites;
+
+    // Ringbuffer van ECEF-posities (meter, omgerekend uit GpsFix::ecefXcm/
+    // Ycm/Zcm) voor de positie-deviatie-track, oudste eerst. Zie
+    // positionDeviationTrack()/updatePositionDeviationTrack() hierboven/
+    // in de .cpp.
+    struct EcefPointM { double xm, ym, zm; };
+    QList<EcefPointM> m_ecefHistory;
+    QVariantList m_positionDeviationTrack;
+    static constexpr int kPositionDeviationHistoryCap = 200;
     SurveyInStatus m_surveyIn;
     QVariantList m_surveyInAccHistory;
     // Epoch (seconden) van het laatst gepushte surveyInAccHistory-punt —
