@@ -94,11 +94,11 @@ Three build targets share one static core library (`gpsdo_core`,
   and automatically checks on every app start (when `--gps` is given)
   whether the antenna has moved, without a dedicated CLI flag.
   `app/main.cpp` parses CLI args, wires up the links/drivers, and loads
-  `qml/main.qml`. The QML side is a swipeable 10-page LCARS-style UI
+  `qml/main.qml`. The QML side is a swipeable 9-page LCARS-style UI
   (Overview, Skyplot, FLL-state, GPS-fix, analog clock, digital clock,
-  accuracy trend, lamp-aging trend, temperature trend, Survey-In accuracy
-  trend) sharing a few reusable components (`TrendChart.qml`,
-  `DataTile.qml`, `StatTile.qml`, `ZoomToggle.qml`).
+  accuracy trend, lamp-aging trend, temperature trend) sharing a few
+  reusable components (`TrendChart.qml`, `DataTile.qml`, `StatTile.qml`,
+  `ZoomToggle.qml`).
 
 Hardware status (see README.md "Status" for the current, most detailed
 picture): FllLink, GpsLink, Tsic506Driver, and BiteLockDriver are all

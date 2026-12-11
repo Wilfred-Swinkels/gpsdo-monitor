@@ -21,17 +21,15 @@ full project overview (Claude Project "GPSDRBO") and in
 </tr>
 </table>
 
-<img src="docs/screenshots/survey-accuracy-trend.png" width="360" alt="Survey-In accuracy trend screen"><br><sub>Survey-In accuracy — trend</sub>
-
 ## Status
 
 The serial link to the VE2ZAZ FLL controller has been verified against real
 hardware. The UBX link has been converted from the LEA-5T to the u-blox
-NEO-M8P-2 and not yet tested on the real module.
-The full UI is in place now: **10 QML screens** (LCARS-style, 720×720,
+NEO-M8P-2 and confirmed working against the real module (Survey-In,
+satellite tracking, and GPS Time Mode all verified on real hardware).
+The full UI is in place now: **9 QML screens** (LCARS-style, 720×720,
 swipeable) — Overview, Skyplot, FLL state, GPS fix, analog clock, digital
-clock, accuracy trend (Δf/f), lamp-aging trend, temperature trend, and
-Survey-In accuracy trend.
+clock, accuracy trend (Δf/f), lamp-aging trend, and temperature trend.
 
 The TSic 506F temperature sensor (GPIO17) has been verified against real
 hardware, including recent fixes for false temperature-jump rejections from
@@ -106,11 +104,11 @@ QT_QPA_PLATFORM=eglfs QT_QPA_EGLFS_HIDECURSOR=1 ./build/gpsdo_app \
     --fll-gpio-tx 5 --fll-gpio-rx 6 --gps /dev/serial0 --tsic 17 --adc /dev/i2c-1 --bite 27
 ```
 
-Opens a 720×720 window with the swipeable 10-page UI: Overview (lock status
+Opens a 720×720 window with the swipeable 9-page UI: Overview (lock status
 LOCKED/UNLOCKED/HOLDOVER/DISABLED with LCARS color coding, Δf/f accuracy,
 DAC value, 2×3 GPS grid), Skyplot, FLL state, GPS fix, analog clock, digital
-clock, accuracy trend (Δf/f), lamp-aging trend, temperature trend, and
-Survey-In accuracy trend. `--fll-gpio-tx`/`--fll-gpio-rx`, `--gps`,
+clock, accuracy trend (Δf/f), lamp-aging trend, and temperature trend.
+`--fll-gpio-tx`/`--fll-gpio-rx`, `--gps`,
 `--tsic`, `--adc` and `--bite` are all optional — leave one out and the
 corresponding part of the screen just stays at "—" instead of the program
 crashing. `--tsic`/`--bite` require root (pigpio talks directly to
@@ -281,10 +279,6 @@ git pull && cmake --build build && ./run.sh
   days), separate from the live Overview value — waiting on the MCP3426.
 - `qml/TemperatureTrendPage.qml` — page 9: "Base plate" temperature trend
   (TSic 506F), same readout+zoom+chart pattern as AccuracyTrendPage.
-- `qml/SurveyAccuracyTrendPage.qml` — page 10: GPS Survey-In 3D accuracy
-  trend (linear, zoom in hours), from `gpsdoModel.surveyInAccHistory` —
-  clears itself on every fresh Survey-In start (see
-  `GpsdoModel::onSurveyIn()`).
 - `qml/TrendChart.qml` — reusable Canvas trend chart (log-Y and linear-Y)
   with grid, axis labels and tap/drag tooltip.
 - `qml/DataTile.qml` — reusable value-on-top/label-below tile for FLL
