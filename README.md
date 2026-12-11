@@ -8,6 +8,8 @@ Background, protocol details, hardware choices and the UI design live in the
 full project overview (Claude Project "GPSDRBO") and in
 [`PROJECT_NOTES.md`](PROJECT_NOTES.md).
 
+<img src="docs/screenshots/hat-pcb.png" width="640" alt="GPSDO-RTK-RASPI-hat PCB render"><br><sub>GPSDO-RTK-RASPI-hat — the custom Raspberry Pi HAT (VE2ZAZ-based FLL, Drotek LEA-M8P-2-11 GNSS, TSic/BITE headers) — KiCad project in <a href="electronics/GPSDO-RTK-RASPI-hat">electronics/GPSDO-RTK-RASPI-hat</a></sub>
+
 ## Screenshots
 
 <table>
@@ -258,7 +260,7 @@ git pull && cmake --build build && ./run.sh
   `--bite`/`--reset-survey-in`/...), opens the links/drivers and loads
   `qml/main.qml`.
 - `qml/main.qml` — LCARS frame (header with clock, left rail, footer)
-  around the 10 pages, with swipe navigation and 180° screen rotation.
+  around the 9 pages, with swipe navigation and 180° screen rotation.
 - `qml/OverviewPage.qml` — page 1: lock hero, accuracy strip, lamp/xtal
   placeholder, 2×3 stat grid.
 - `qml/SkyplotPage.qml` — page 2: polar diagram of all visible satellites
@@ -288,3 +290,9 @@ git pull && cmake --build build && ./run.sh
 - `qml/BackgroundGlow.qml` / `qml/StarField.qml` — decorative LCARS
   background elements.
 - `qml/PageTitle.qml` — reusable page-title header.
+- `electronics/GPSDO-RTK-RASPI-hat/` — KiCad project for the custom
+  Raspberry Pi HAT (VE2ZAZ-based FLL circuitry, Drotek LEA-M8P-2-11 GNSS
+  module, TSic/BITE headers), including the gerbers, BOM, schematic/board
+  PDFs and STEP model under `production/`. Third-party datasheets
+  referenced from the project are not included — see
+  `docs/EXTERNAL_REFERENCES.md`.

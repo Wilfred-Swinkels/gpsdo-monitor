@@ -1,0 +1,36 @@
+(footprint "Drotek:DP0501"
+  (version 20240108)
+  (generator pcbnew)
+  (descr "Drotek DP0501 Tiny RTK GNSS, 23.5 x 24.5 mm, u-blox NEO-M8P")
+  (tags "Drotek DP0501 Tiny RTK NEO-M8P GNSS")
+  (fp_rect
+    (start -11.75 -12.25)
+    (end 11.75 12.25)
+    (stroke (width 0.25) (type default))
+    (fill none)
+    (layer "F.SilkS"))
+  (fp_rect
+    (start -11.75 -12.25)
+    (end 11.75 12.25)
+    (stroke (width 0.05) (type default))
+    (fill none)
+    (layer "F.Fab"))
+  (fp_rect
+    (start -12.00 -12.50)
+    (end 12.00 12.50)
+    (stroke (width 0.05) (type default))
+    (fill none)
+    (layer "F.CrtYd"))
+  (fp_text reference "REF**"
+    (at 0 -13.30)
+    (layer "F.SilkS")
+    (effects (font (size 1 1) (thickness 0.15))))
+  (fp_text value "DP0501"
+    (at 0 13.30)
+    (layer "F.Fab")
+    (effects (font (size 1 1) (thickness 0.15))))
+  (fp_text user "DROTEK DP0501"
+    (at 0 0)
+    (layer "F.Fab")
+    (effects (font (size 1 1) (thickness 0.15))))
+)

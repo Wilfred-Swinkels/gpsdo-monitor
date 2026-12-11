@@ -1,0 +1,9 @@
+EESchema-DOCLIB  Version 2.0
+#
+$CMP MMBFJ310LT1G
+D Drain and Source are interchangable; SOT-23 Surface Mount Package Saves Board Space; Low rDS(on) Provides Higher Efficiency and Extends Battery Life; These Devices are PbFree, Halogen Free/BFR Free and are RoHS Compliant; S Prefix for Automotive and Other Applications Requiring Unique Site and Control Change Requirements; AECQ101 Qualified and PPAP Capable
+K
+F https://www.onsemi.com/pub/Collateral/MMBFJ309LT1-D.PDF
+$ENDCMP
+#
+#End Doc Library

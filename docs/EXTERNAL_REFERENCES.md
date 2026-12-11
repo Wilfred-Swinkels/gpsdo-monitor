@@ -38,9 +38,30 @@ scan/revision of the same document, not a different document.
   (more recent revision than the local copy — different file size, same
   sensor/content)
 
+## GPSDO-RTK-RASPI-hat (KiCad project, `electronics/GPSDO-RTK-RASPI-hat/`)
+
+The `documentation/` subfolder of the KiCad project (kept locally, not in
+git) holds datasheets/reference files for parts used on the HAT:
+
+- `stm32f103c8-3.pdf` (STM32F103C8 datasheet) — [st.com](https://www.st.com/resource/en/datasheet/stm32f103c8.pdf)
+- `cd00167594-stm32-microcontroller-system-memory-boot-mode-stmicroelectronics.pdf`
+  (AN2606, STM32 system memory boot mode) — [st.com](https://www.st.com/resource/en/application_note/cd00167594-stm32-microcontroler-system-memory%20-Boot-mode-stmicroelectronics.pdf)
+- `GPS_VE2ZAZ_YO4HFU_rev1.2.lay6.kicad_pcb` and `PCB_VE2ZAZ_YO4HFU_rev1.2.zip`
+  (YO4HFU's reference PCB for the VE2ZAZ design, the `.kicad_pcb` is
+  extracted from the zip) — [qsl.net/yo4hfu](https://www.qsl.net/yo4hfu/Files/GPSDO_VE2ZAZ/PCB_VE2ZAZ_YO4HFU_rev1.2.zip)
+
 ## Not found — stays as a real file in git
 
 - `DP0501 RTK GNSS.pdf` (Drotek NEO-M8P module) — no stable public download
   link found (not in Drotek's own
   [datasheets repo](https://github.com/drotek/datasheets), only newer
   F9P modules). This file therefore just stays tracked in git.
+
+## Not found — no public link, kept local-only (not in git, not redistributed)
+
+- `electronics/GPSDO-RTK-RASPI-hat/documentation/DS-0003C.ND Series.pdf`
+  (a connector datasheet used on the HAT) — no stable public source
+  identified. Unlike `DP0501 RTK GNSS.pdf` above, this one is excluded
+  from git per Wilfred's instruction to route all electronics-folder
+  third-party documentation through this file rather than committing it.
+  Ask Wilfred for the part number/source if this is needed again.

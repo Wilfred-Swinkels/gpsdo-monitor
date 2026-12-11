@@ -1,0 +1,4 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "18F2220") (type "KiCad") (uri "${KIPRJMOD}/gpsdo.pretty/2026-08-24_08-36-25.kicad_sym") (options "") (descr ""))
+)

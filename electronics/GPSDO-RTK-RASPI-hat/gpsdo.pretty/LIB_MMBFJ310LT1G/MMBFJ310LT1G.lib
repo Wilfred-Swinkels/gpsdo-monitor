@@ -1,0 +1,31 @@
+EESchema-LIBRARY Version 2.3
+#encoding utf-8
+#SamacSys ECAD Model MMBFJ310LT1G
+#/225754/1204601/2.50/3/2/JFET (N-Channel)
+DEF MMBFJ310LT1G Q 0 30 Y Y 1 F N
+F0 "Q" 450 50 50 H V L CNN
+F1 "MMBFJ310LT1G" 450 -50 50 H V L CNN
+F2 "SOT96P237X111-3N" 450 -150 50 H I L CNN
+F3 "https://www.onsemi.com/pub/Collateral/MMBFJ309LT1-D.PDF" 450 -250 50 H I L CNN
+F4 "Drain and Source are interchangable; SOT-23 Surface Mount Package Saves Board Space; Low rDS(on) Provides Higher Efficiency and Extends Battery Life; These Devices are PbFree, Halogen Free/BFR Free and are RoHS Compliant; S Prefix for Automotive and Other Applications Requiring Unique Site and Control Change Requirements; AECQ101 Qualified and PPAP Capable" 450 -350 50 H I L CNN "Description"
+F5 "1.11" 450 -450 50 H I L CNN "Height"
+F6 "" 450 -550 50 H I L CNN "Farnell Part Number"
+F7 "" 450 -650 50 H I L CNN "Farnell Price/Stock"
+F8 "onsemi" 450 -750 50 H I L CNN "Manufacturer_Name"
+F9 "MMBFJ310LT1G" 450 -850 50 H I L CNN "Manufacturer_Part_Number"
+DRAW
+X ~ 3 0 0 100 R 50 50 0 0 P
+X ~ 1 300 300 100 D 50 50 0 0 P
+X ~ 2 300 -300 100 U 50 50 0 0 P
+P 2 0 1 6 300 100 300 200 N
+P 2 0 1 6 300 100 230 100 N
+P 2 0 1 6 230 -100 300 -100 N
+P 2 0 1 6 230 120 230 -120 N
+P 2 0 1 6 300 -200 300 -100 N
+P 2 0 1 6 100 0 230 0 N
+C 250 0 150 0 1 10 N
+P 4 0 1 10 230 0 190 -20 190 20 230 0 F
+ENDDRAW
+ENDDEF
+#
+#End Library
