@@ -11,14 +11,14 @@ CMakeCache.txt
 .idea/
 .claude/settings.local.json
 
-# Persistente runtime-data, geen broncode (zie GpsdoModel::loadLampHistory()).
+# Persistent runtime data, not source code (see GpsdoModel::loadLampHistory()).
 lamp_history.csv
 
-# Datasheets/software van derden (10-12-2026) -- te groot en/of auteursrecht
-# van anderen om in git/GitHub te zetten; blijven lokaal in docs/ staan, zie
-# docs/EXTERNAL_REFERENCES.md voor de downloadbronnen. DP0501 RTK GNSS.pdf
-# staat hier NIET op (geen stabiele publieke bron gevonden), die blijft dus
-# wel gewoon in git.
+# Third-party datasheets/software (10-12-2026) -- too large and/or someone
+# else's copyright to put in git/GitHub; stay local under docs/, see
+# docs/EXTERNAL_REFERENCES.md for the download sources. DP0501 RTK GNSS.pdf
+# is NOT listed here (no stable public source found), so that one does
+# stay in git as normal.
 docs/Efratom_LPRO_101_Repair_Guide.pdf
 docs/Efratom_LPRO_Repair_Guide.pdf
 docs/GPSDO_VE2ZAZ_YO4HFU.pdf

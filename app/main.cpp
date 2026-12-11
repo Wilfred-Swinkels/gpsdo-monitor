@@ -1,70 +1,70 @@
-// main.cpp — echte QML-app (LCARS-stijl Overview-scherm, 720x720).
+// main.cpp — the real QML app (LCARS-style Overview screen, 720x720).
 //
-// Laadt QML rechtstreeks van schijf (QUrl::fromLocalFile), niet via het Qt
-// Resource System — bewust, om twee redenen: (1) geen afhankelijkheid van
-// qt_add_qml_module()/QML-cachegen, waarvan de exacte CMake-API per
-// Qt6-minorversie verschilt en die ik hier niet tegen de echte Pi-Qt-versie
-// kan verifiëren; (2) hierdoor kunnen QML-only wijzigingen op de Pi getest
-// worden door alleen te 'git pull'-en, zonder te hoeven herbouwen — sluit
-// aan bij de "snel itereren"-werkwijze van dit hele project.
+// Loads QML directly from disk (QUrl::fromLocalFile), not via the Qt
+// Resource System — deliberate, for two reasons: (1) no dependency on
+// qt_add_qml_module()/QML cachegen, whose exact CMake API differs per
+// Qt6 minor version and which I can't verify here against the real Pi
+// Qt version; (2) this lets QML-only changes be tested on the Pi just by
+// 'git pull'-ing, without needing a rebuild — fits the "iterate fast"
+// workflow of this whole project.
 //
-// Gebruik:
+// Usage:
 //   gpsdo_app --fll-gpio-tx 5 --fll-gpio-rx 6 --gps /dev/serial0 --tsic 17 \
 //             --adc /dev/i2c-1 --bite 27
 //
-// --fll-gpio-tx/--fll-gpio-rx: BCM-GPIO's naar/van de PIC18F2220
-// (VE2ZAZ-firmware) op Wilfreds HAT, bit-bang-seriëel via pigpio (4800 8N1
-// — zie FllLink.h). Vervangt de oude --fll <device>/USB-TTL-route volledig
-// nu de definitieve HAT-versie in aanbouw is. Beide samen opgeven, anders
-// blijft de FLL-tegel leeg. Vereist root.
+// --fll-gpio-tx/--fll-gpio-rx: BCM GPIOs to/from the PIC18F2220
+// (VE2ZAZ firmware) on Wilfred's HAT, bit-bang serial via pigpio (4800 8N1
+// — see FllLink.h). Fully replaces the old --fll <device>/USB-TTL route
+// now that the definitive HAT version is under construction. Give both
+// together, otherwise the FLL tile stays empty. Requires root.
 //
-// --skip-time-mode: sla TimeModeSupervisor over (geen Survey-In/Fixed-
-// afhandeling) — voor het testen van GPS-fix/satellietdata zonder een 24u-
-// Survey-In te starten of een bestaande te verstoren.
+// --skip-time-mode: skip TimeModeSupervisor (no Survey-In/Fixed handling)
+// — useful for testing GPS fix/satellite data without starting a 24h
+// Survey-In or disrupting an existing one.
 //
-// --tsic <gpio>: BCM-GPIO van de TSic 506F ZACwire-temperatuursensor
-// ("Base plate"-tegel op Overview + de temperatuur-trendpagina) — vereist
-// root, dus dan draait de hele app als root (`sudo ./gpsdo_app ... --tsic
-// 17`). Optioneel, net als --fll/--gps: weglaten laat die tegel/pagina
-// leeg i.p.v. de app te laten crashen. Zie Tsic506Driver.h voor de
-// volledige (empirisch gevalideerde, 18-08-2026) protocol-/bugfix-
-// geschiedenis.
+// --tsic <gpio>: BCM GPIO of the TSic 506F ZACwire temperature sensor
+// ("Base plate" tile on Overview + the temperature trend page) — requires
+// root (pigpio talks directly to /dev/gpiomem), so then the whole app runs
+// as root (`sudo ./gpsdo_app ... --tsic 17`). Optional, just like --fll/
+// --gps: omitting it leaves that tile/page empty instead of crashing the
+// app. See Tsic506Driver.h for the full (empirically validated,
+// 18-08-2026) protocol/bugfix history.
 //
-// --adc <i2c-device> [--adc-addr <hex>]: I2C-bus van de MCP3426 (LPRO-101
-// lamp-/xtal-spanning, J1-pin 5/9 via een 33k/5,6k-spanningsdeler — zie
-// Mcp3426Adc.h/de projectbrief-sectie "Spanningsdelers"). Standaard I2C1
-// op de Pi-header is `/dev/i2c-1`; --adc-addr default 0x68 ("A0"-suffix).
-// Ook optioneel, net als --tsic. **Nog NIET empirisch tegen echte hardware
-// getest** — pas het I2C-adres aan als het daadwerkelijk gekochte
-// onderdeelnummer een andere suffix heeft.
+// --adc <i2c-device> [--adc-addr <hex>]: I2C bus of the MCP3426 (LPRO-101
+// lamp/xtal voltage, J1 pin 5/9 via a 33k/5.6k voltage divider — see
+// Mcp3426Adc.h/the project brief section "Voltage dividers"). The standard
+// I2C1 on the Pi header is `/dev/i2c-1`; --adc-addr default 0x68 ("A0"
+// suffix). Also optional, just like --tsic. **Not yet empirically tested
+// against real hardware** — adjust the I2C address if the actually
+// purchased part number has a different suffix.
 //
-// --bite <gpio>: BCM-GPIO van het BITE-lock-detect-signaal (LPRO-101
-// J1-pin 6, via een 3,0k/5,6k-niveauverlager — zie BiteLockDriver.h).
-// Wilfreds besloten pin: 27. Vervangt de fix-type-tegel op Overview door
-// "Atomic lock"/"Warm-up". Ook optioneel; **nog NIET empirisch tegen echte
-// hardware getest** — gebruik `gpsdo_test_cli --bite 27` om dit los te
-// verifiëren vóór hier volledig op te vertrouwen (zelfde volgorde als
-// destijds bij de TSic 506F).
+// --bite <gpio>: BCM GPIO of the BITE lock-detect signal (LPRO-101 J1
+// pin 6, via a 3.0k/5.6k level divider — see BiteLockDriver.h). Wilfred's
+// decided pin: 27. Replaces the fix-type tile on Overview with "Atomic
+// lock"/"Warm-up". Also optional; **not yet empirically tested against
+// real hardware** — use `gpsdo_test_cli --bite 27` to verify this on its
+// own before fully relying on it here (same order as was followed for the
+// TSic 506F at the time).
 //
-// GPS Time Mode (Survey-In / Fixed Mode, zie GpsLink.h/TimeModeSupervisor.h):
-// volledig AUTOMATISCH, geen CLI-vlag nodig — op Wilfreds expliciete
-// verzoek ("ik wil geen extra cli handling doen, dit moet automatisch gaan
-// bij het starten van het programma"). Zodra --gps opgegeven is en de poort
-// opent, regelt TimeModeSupervisor bij ELKE app-start zelf:
-//   - Module nog Disabled?            -> start een Survey-In.
-//   - Survey-In loopt al?             -> laat met rust.
-//   - Module staat al Fixed?          -> kort terug naar een gewone 3D-fix,
-//     positie verifiëren t.o.v. de eerder opgeslagen referentie; geen
-//     (relevante) afwijking -> Fixed Mode direct hersteld; wel een
-//     afwijking -> automatisch een verse Survey-In.
-// Dit kost dus bij ELKE herstart terwijl de module al Fixed staat een korte
-// Time Mode-onderbreking (typisch enkele tientallen seconden) — een
-// bewuste, door Wilfred geaccepteerde trade-off t.o.v. compleet stilzitten.
-// --survey-in-min-duration-s/--survey-in-accuracy-m/--verify-position-
-// threshold-m blijven optionele tuning-vlaggen met zinnige defaults (24u/
-// 2.0m/5.0m) — nergens verplicht. --reset-survey-in blijft beschikbaar als
-// bewuste, handmatige "ik weet zeker dat de antenne verplaatst is"-actie
-// die de automatische drempel-check overslaat.
+// GPS Time Mode (Survey-In / Fixed Mode, see GpsLink.h/TimeModeSupervisor.h):
+// fully AUTOMATIC, no CLI flag needed — at Wilfred's explicit request ("I
+// don't want to do extra CLI handling, this has to happen automatically
+// when the program starts"). As soon as --gps is given and the port opens,
+// TimeModeSupervisor handles this itself on EVERY app start:
+//   - Module still Disabled?           -> starts a Survey-In.
+//   - Survey-In already running?       -> leaves it alone.
+//   - Module already Fixed?            -> briefly goes back to a plain 3D
+//     fix, verifies position against the previously saved reference; no
+//     (relevant) deviation -> Fixed Mode restored immediately; deviation
+//     found -> automatically starts a fresh Survey-In.
+// So on EVERY restart while the module is already Fixed, this costs a
+// brief Time Mode interruption (typically a few tens of seconds) — a
+// deliberate trade-off, accepted by Wilfred, against staying completely
+// idle. --survey-in-min-duration-s/--survey-in-accuracy-m/--verify-position-
+// threshold-m remain optional tuning flags with sensible defaults (24h/
+// 2.0m/5.0m) — never required. --reset-survey-in remains available as a
+// deliberate, manual "I'm sure the antenna has moved" action that skips
+// the automatic distance-threshold check.
 
 #include <QCoreApplication>
 #include <QGuiApplication>
@@ -86,7 +86,7 @@
 #include "TimeModeSupervisor.h"
 
 #ifndef QML_DIR
-#error "QML_DIR moet gedefinieerd zijn door CMakeLists.txt (pad naar de qml/-map in de broncode)"
+#error "QML_DIR must be defined by CMakeLists.txt (path to the qml/ directory in the source tree)"
 #endif
 
 int main(int argc, char *argv[]) {
@@ -94,52 +94,50 @@ int main(int argc, char *argv[]) {
     app.setApplicationName(QStringLiteral("gpsdo_app"));
 
     QCommandLineParser parser;
-    parser.setApplicationDescription("GPSDO monitor - LCARS-stijl UI");
+    parser.setApplicationDescription("GPSDO monitor - LCARS-style UI");
     parser.addHelpOption();
 
     QCommandLineOption fllTxOpt("fll-gpio-tx",
-        "BCM-GPIO-nummer van de Pi-TX-pin naar de PIC18F2220 (VE2ZAZ-firmware) op Wilfreds HAT, "
-        "bit-bang-seriëel via pigpio (geen hardware-UART) — huidige bedrading: 5. Vereist root. "
-        "Moet samen met --fll-gpio-rx opgegeven worden.", "gpio");
+        "BCM GPIO number of the Pi TX pin to the PIC18F2220 (VE2ZAZ firmware) on Wilfred's HAT, "
+        "bit-bang serial via pigpio (no hardware UART) — current wiring: 5. Requires root. "
+        "Must be given together with --fll-gpio-rx.", "gpio");
     QCommandLineOption fllRxOpt("fll-gpio-rx",
-        "BCM-GPIO-nummer van de Pi-RX-pin vanaf de PIC18F2220 — huidige bedrading: 6.", "gpio");
-    QCommandLineOption gpsOpt("gps", "Seriele poort naar de u-blox NEO-M8P (bv. /dev/serial0)", "device");
+        "BCM GPIO number of the Pi RX pin from the PIC18F2220 — current wiring: 6.", "gpio");
+    QCommandLineOption gpsOpt("gps", "Serial port to the u-blox NEO-M8P (e.g. /dev/serial0)", "device");
     QCommandLineOption skipTimeModeOpt("skip-time-mode",
-        "Sla de automatische Survey-In/Fixed-afhandeling over (TimeModeSupervisor wordt niet "
-        "aangeroepen) — handig om GPS-fix/satellietdata te testen zonder een 24u-Survey-In te "
-        "starten/verstoren.");
+        "Skip the automatic Survey-In/Fixed handling (TimeModeSupervisor is not invoked) — handy "
+        "for testing GPS fix/satellite data without starting/disrupting a 24h Survey-In.");
     QCommandLineOption surveyInMinDurOpt("survey-in-min-duration-s",
-        "Minimale Survey-In-duur in seconden, ongeacht hoe snel de gevraagde nauwkeurigheid al "
-        "gehaald wordt (default: 86400 = 24 uur)", "seconds", "86400");
+        "Minimum Survey-In duration in seconds, regardless of how quickly the requested accuracy "
+        "is already reached (default: 86400 = 24 hours)", "seconds", "86400");
     QCommandLineOption surveyInAccOpt("survey-in-accuracy-m",
-        "Vereiste 3D-positienauwkeurigheid in meter om Survey-In te laten stoppen (default: 2.0)",
+        "Required 3D position accuracy in meters for Survey-In to stop (default: 2.0)",
         "meters", "2.0");
     QCommandLineOption resetSurveyInOpt("reset-survey-in",
-        "Forceer een VERSE Survey-In, ook als er al een geldig resultaat/Fixed Mode actief is - "
-        "gebruik dit bewust nadat de antenne fysiek verplaatst is (slaat de automatische "
-        "afstandsdrempel-check over).");
+        "Force a FRESH Survey-In, even if a valid result/Fixed Mode is already active - use this "
+        "deliberately after the antenna has been physically moved (skips the automatic "
+        "distance-threshold check).");
     QCommandLineOption verifyThresholdOpt("verify-position-threshold-m",
-        "Vanaf hoeveel meter afwijking de automatische opstart-verificatie de antenne als "
-        "verplaatst beschouwt (default: 5.0)", "meters", "5.0");
+        "From how many meters of deviation the automatic startup verification considers the "
+        "antenna to have moved (default: 5.0)", "meters", "5.0");
     QCommandLineOption tsicOpt("tsic",
-        "BCM-GPIO-nummer van de TSic 506F ZACwire-signaalpin voor de \"Base plate\"-temperatuur "
-        "(Wilfreds gekozen pin: 17) — vereist root (pigpio praat rechtstreeks met /dev/gpiomem). "
-        "Weglaten laat de temperatuur-tegel/-trendpagina leeg.", "gpio");
+        "BCM GPIO number of the TSic 506F ZACwire signal pin for the \"Base plate\" temperature "
+        "(Wilfred's chosen pin: 17) — requires root (pigpio talks directly to /dev/gpiomem). "
+        "Omitting it leaves the temperature tile/trend page empty.", "gpio");
     QCommandLineOption adcOpt("adc",
-        "I2C-device voor de MCP3426 (lamp-/xtal-spanning, bv. /dev/i2c-1). Weglaten laat de "
-        "lamp-/xtal-tegels en de veroudering-trendpagina leeg.", "device");
+        "I2C device for the MCP3426 (lamp/xtal voltage, e.g. /dev/i2c-1). Omitting it leaves the "
+        "lamp/xtal tiles and the aging trend page empty.", "device");
     QCommandLineOption adcAddrOpt("adc-addr",
-        "I2C-adres van de MCP3426 in hex (default 0x68 = suffix A0)", "addr", "0x68");
+        "I2C address of the MCP3426 in hex (default 0x68 = suffix A0)", "addr", "0x68");
     QCommandLineOption biteOpt("bite",
-        "BCM-GPIO-nummer van het BITE-lock-detect-signaal (LPRO-101 J1-pin 6, via een "
-        "niveauverlager — Wilfreds besloten pin: 27). Vervangt de fix-type-tegel op Overview "
-        "door \"Atomic lock\"/\"Warm-up\". Weglaten laat die tegel leeg.", "gpio");
+        "BCM GPIO number of the BITE lock-detect signal (LPRO-101 J1 pin 6, via a level divider — "
+        "Wilfred's decided pin: 27). Replaces the fix-type tile on Overview with "
+        "\"Atomic lock\"/\"Warm-up\". Omitting it leaves that tile empty.", "gpio");
     QCommandLineOption lampHistoryOpt("lamp-history",
-        "Pad naar het CSV-bestand waarin de 1x/uur-lampspanning-veroudering-geschiedenis "
-        "persistent wordt bijgehouden (18-08-2026, anders fragmenteert de trend bij elke "
-        "herstart). Relatief pad = t.o.v. de working directory (run.sh cd't naar de eigen "
-        "scriptmap, dus in de praktijk de repo-root). Bestand wordt aangemaakt als het nog "
-        "niet bestaat.", "pad", "lamp_history.csv");
+        "Path to the CSV file where the once-per-hour lamp-voltage aging history is persisted "
+        "(18-08-2026, otherwise the trend fragments on every restart). Relative path = relative "
+        "to the working directory (run.sh cd's to its own script directory, so in practice the "
+        "repo root). File is created if it doesn't exist yet.", "path", "lamp_history.csv");
     parser.addOption(fllTxOpt);
     parser.addOption(fllRxOpt);
     parser.addOption(gpsOpt);
@@ -167,20 +165,19 @@ int main(int argc, char *argv[]) {
     gpsdoModel.attachAdc(&adc);
     gpsdoModel.attachBiteLock(&biteLockDriver);
 
-    // Vóór adc.start() hieronder: bestaande lampHistory (indien aanwezig)
-    // inladen zodat de veroudering-trend een herstart overleeft, en de
-    // 1x/uur-throttle vanaf het laatst bewaarde punt doorloopt i.p.v. na
-    // elke herstart meteen weer een nieuw punt te pushen. Onafhankelijk van
-    // --adc: onschuldig als de ADC niet gebruikt wordt (er wordt dan
-    // simpelweg nooit naar geschreven).
+    // Before adc.start() below: load existing lampHistory (if present) so
+    // the aging trend survives a restart, and the once-per-hour throttle
+    // continues from the last saved point instead of immediately pushing
+    // a new point right after every restart. Independent of --adc:
+    // harmless if the ADC isn't used (nothing is ever written to it then).
     gpsdoModel.loadLampHistory(parser.value(lampHistoryOpt));
 
-    // Onvoorwaardelijk aangemaakt (geen CLI-vlag meer nodig, zie toelichting
-    // bovenaan dit bestand) — gewoon een stack-object zoals fllLink/gpsLink/
-    // gpsdoModel hierboven, geen QObject-parent nodig (levensduur volgt
-    // gewoon de scope van main(), net als de rest). Onschuldig als --gps
-    // niet gebruikt wordt: begin() wordt dan hieronder simpelweg nooit
-    // aangeroepen, dus er gebeurt niets.
+    // Created unconditionally (no CLI flag needed anymore, see the
+    // explanation at the top of this file) — just a stack object like
+    // fllLink/gpsLink/gpsdoModel above, no QObject parent needed (lifetime
+    // simply follows main()'s scope, like the rest). Harmless if --gps
+    // isn't used: begin() is then simply never called below, so nothing
+    // happens.
     TimeModeSupervisor timeModeSupervisor(&gpsLink);
 
     if (parser.isSet(fllTxOpt) && parser.isSet(fllRxOpt)) {
@@ -188,51 +185,51 @@ int main(int argc, char *argv[]) {
         const int fllTxGpio = parser.value(fllTxOpt).toInt(&txOk);
         const int fllRxGpio = parser.value(fllRxOpt).toInt(&rxOk);
         if (!txOk || !rxOk) {
-            QTextStream(stderr) << "Waarschuwing: ongeldig --fll-gpio-tx/--fll-gpio-rx GPIO-nummer, FLL-tegel blijft leeg.\n";
+            QTextStream(stderr) << "Warning: invalid --fll-gpio-tx/--fll-gpio-rx GPIO number, FLL tile stays empty.\n";
         } else if (!fllLink.open(fllTxGpio, fllRxGpio)) {
-            QTextStream(stderr) << "Waarschuwing: kon FLL GPIO-link niet openen (tx=" << fllTxGpio
+            QTextStream(stderr) << "Warning: could not open FLL GPIO link (tx=" << fllTxGpio
                                  << ", rx=" << fllRxGpio << ").\n";
         }
     } else if (parser.isSet(fllTxOpt) || parser.isSet(fllRxOpt)) {
-        QTextStream(stderr) << "Waarschuwing: --fll-gpio-tx en --fll-gpio-rx moeten samen opgegeven worden, FLL-tegel blijft leeg.\n";
+        QTextStream(stderr) << "Warning: --fll-gpio-tx and --fll-gpio-rx must be given together, FLL tile stays empty.\n";
     } else {
-        QTextStream(stderr) << "Waarschuwing: geen --fll-gpio-tx/--fll-gpio-rx opgegeven, FLL-tegel blijft leeg.\n";
+        QTextStream(stderr) << "Warning: no --fll-gpio-tx/--fll-gpio-rx given, FLL tile stays empty.\n";
     }
 
     if (parser.isSet(tsicOpt)) {
         bool tsicOk = false;
         const int tsicGpio = parser.value(tsicOpt).toInt(&tsicOk);
         if (!tsicOk) {
-            QTextStream(stderr) << "Waarschuwing: ongeldig --tsic GPIO-nummer, \"Base plate\"-tegel blijft leeg.\n";
+            QTextStream(stderr) << "Warning: invalid --tsic GPIO number, \"Base plate\" tile stays empty.\n";
         } else {
             QObject::connect(&tsicDriver, &Tsic506Driver::errorOccurred, &app, [](const QString &msg) {
-                QTextStream(stderr) << "TSic506-fout: " << msg << "\n";
+                QTextStream(stderr) << "TSic506 error: " << msg << "\n";
             });
             tsicDriver.start(tsicGpio);
         }
     } else {
-        QTextStream(stderr) << "Waarschuwing: geen --tsic opgegeven, \"Base plate\"-tegel blijft leeg.\n";
+        QTextStream(stderr) << "Warning: no --tsic given, \"Base plate\" tile stays empty.\n";
     }
 
     if (parser.isSet(adcOpt)) {
         bool addrOk = false;
         const quint8 adcAddr = static_cast<quint8>(parser.value(adcAddrOpt).toUShort(&addrOk, 16));
         if (!addrOk) {
-            QTextStream(stderr) << "Waarschuwing: ongeldig --adc-addr, lamp-/xtal-tegels blijven leeg.\n";
+            QTextStream(stderr) << "Warning: invalid --adc-addr, lamp/xtal tiles stay empty.\n";
         } else {
             QObject::connect(&adc, &Mcp3426Adc::errorOccurred, &app, [](const QString &msg) {
-                QTextStream(stderr) << "MCP3426-fout: " << msg << "\n";
+                QTextStream(stderr) << "MCP3426 error: " << msg << "\n";
             });
 
-            // Kanaaltoewijzing + spanningsdeler-dimensionering besloten
-            // 17-08-2026 (zie de projectbrief-sectie "Spanningsdelers —
-            // dimensionering"): CH1 = LAMP VOLTS (J1-pin 5), CH2 = CRYSTAL
-            // VOLTS MONITOR (J1-pin 9), beide via dezelfde R1=33kΩ/R2=5,6kΩ-
-            // deler. dividerRatio = (R1+R2)/R2 — theoretische waarde, NOG
-            // NIET empirisch gekalibreerd tegen de echte gebouwde PCB (zie
-            // Mcp3426Adc.h: "empirisch bepalen, niet gokken"). Pas hier
-            // aan zodra Wilfred de werkelijke spanningen met een multimeter
-            // tegen de ADC-uitlezing geverifieerd heeft.
+            // Channel assignment + voltage-divider sizing decided
+            // 17-08-2026 (see the project brief section "Voltage dividers
+            // — sizing"): CH1 = LAMP VOLTS (J1 pin 5), CH2 = CRYSTAL VOLTS
+            // MONITOR (J1 pin 9), both via the same R1=33kΩ/R2=5.6kΩ
+            // divider. dividerRatio = (R1+R2)/R2 — theoretical value, NOT
+            // YET empirically calibrated against the actually built PCB
+            // (see Mcp3426Adc.h: "determine empirically, don't guess").
+            // Adjust here once Wilfred has verified the actual voltages
+            // against the ADC reading with a multimeter.
             constexpr double kDividerRatio = (33.0 + 5.6) / 5.6;
 
             Mcp3426Adc::ChannelConfig lampCh;
@@ -248,113 +245,114 @@ int main(int argc, char *argv[]) {
             adc.start(parser.value(adcOpt), adcAddr, lampCh, xtalCh);
         }
     } else {
-        QTextStream(stderr) << "Waarschuwing: geen --adc opgegeven, lamp-/xtal-tegels blijven leeg.\n";
+        QTextStream(stderr) << "Warning: no --adc given, lamp/xtal tiles stay empty.\n";
     }
 
     if (parser.isSet(biteOpt)) {
         bool biteOk = false;
         const int biteGpio = parser.value(biteOpt).toInt(&biteOk);
         if (!biteOk) {
-            QTextStream(stderr) << "Waarschuwing: ongeldig --bite GPIO-nummer, lock-status-tegel blijft leeg.\n";
+            QTextStream(stderr) << "Warning: invalid --bite GPIO number, lock-status tile stays empty.\n";
         } else {
             QObject::connect(&biteLockDriver, &BiteLockDriver::errorOccurred, &app, [](const QString &msg) {
-                QTextStream(stderr) << "BiteLockDriver-fout: " << msg << "\n";
+                QTextStream(stderr) << "BiteLockDriver error: " << msg << "\n";
             });
             biteLockDriver.start(biteGpio);
         }
     } else {
-        QTextStream(stderr) << "Waarschuwing: geen --bite opgegeven, lock-status-tegel blijft leeg.\n";
+        QTextStream(stderr) << "Warning: no --bite given, lock-status tile stays empty.\n";
     }
 
-    // Puur diagnostisch: laat in stderr zien welke Time Mode-status de
-    // module daadwerkelijk terugmeldt (0=Disabled/1=Survey-In/2=Fixed),
-    // ongeacht of dat tot een actie leidt. gotTimeModeResponse hieronder
-    // wordt gebruikt door de timeout-check verderop: als deze regel NOOIT
-    // verschijnt, betekent dat dat de module niet reageert op onze
-    // CFG-TMODE-statusvraag (zie die check voor de mogelijke oorzaken).
+    // Purely diagnostic: show in stderr which Time Mode status the module
+    // actually reports back (0=Disabled/1=Survey-In/2=Fixed), regardless
+    // of whether that leads to an action. gotTimeModeResponse below is
+    // used by the timeout check further down: if this line NEVER appears,
+    // it means the module isn't responding to our CFG-TMODE status
+    // request (see that check for the possible causes).
     bool gotTimeModeResponse = false;
     QObject::connect(&gpsLink, &GpsLink::timeModeReported, &app, [&gotTimeModeResponse](quint8 mode) {
         gotTimeModeResponse = true;
         static const char *names[] = {"Disabled", "Survey-In", "Fixed"};
-        const QString name = mode < 3 ? QString::fromLatin1(names[mode]) : QStringLiteral("onbekend (%1)").arg(mode);
-        QTextStream(stderr) << "GPS Time Mode (huidige stand): " << name << "\n";
+        const QString name = mode < 3 ? QString::fromLatin1(names[mode]) : QStringLiteral("unknown (%1)").arg(mode);
+        QTextStream(stderr) << "GPS Time Mode (current state): " << name << "\n";
     });
 
-    // Ook puur diagnostisch: de module bevestigt (ACK) of wijst (NAK) elk
-    // CFG-bericht dat WIJ sturen af — dus ook onze CFG-TMODE-commando's.
-    // Toegevoegd nadat bleek dat de "huidige stand"-regel hierboven soms
-    // helemaal niet verscheen: dit laat zien of de module actief NEE zegt
-    // tegen Time Mode, in plaats van dat het stil blijft.
+    // Also purely diagnostic: the module confirms (ACK) or rejects (NAK)
+    // every CFG message WE send — including our CFG-TMODE commands. Added
+    // after discovering that the "current state" line above sometimes
+    // didn't appear at all: this shows whether the module is actively
+    // saying NO to Time Mode, instead of just staying silent.
     QObject::connect(&gpsLink, &GpsLink::ackReceived, &app, [](quint8 msgClass, quint8 msgId, bool acked) {
         if (msgClass == 0x06 && msgId == 0x71)
-            QTextStream(stderr) << "GPS CFG-TMODE3 " << (acked ? "geaccepteerd (ACK)" : "AFGEWEZEN door module (NAK)") << "\n";
+            QTextStream(stderr) << "GPS CFG-TMODE3 " << (acked ? "accepted (ACK)" : "REJECTED by module (NAK)") << "\n";
     });
 
-    // Puur diagnostisch: laat zien wat de module zelf claimt te zijn/kunnen
-    // (MON-VER, automatisch gepolld door GpsLink::open()) — toegevoegd om
-    // te kunnen verifiëren of deze fysieke module zichzelf als "timing"-
-    // capable identificeert, nadat CFG-TMODE in de praktijk een NAK bleek
-    // op te leveren.
+    // Purely diagnostic: show what the module itself claims to be/support
+    // (MON-VER, automatically polled by GpsLink::open()) — added to be
+    // able to verify whether this physical module identifies itself as
+    // "timing" capable, after CFG-TMODE turned out in practice to return
+    // a NAK.
     QObject::connect(&gpsLink, &GpsLink::versionInfoReceived, &app,
                       [](const QString &sw, const QString &hw, const QStringList &extensions) {
         QTextStream(stderr) << "GPS MON-VER — software: " << sw << ", hardware: " << hw << "\n";
         for (const QString &ext : extensions)
-            QTextStream(stderr) << "GPS MON-VER — extensie: " << ext << "\n";
+            QTextStream(stderr) << "GPS MON-VER — extension: " << ext << "\n";
     });
 
     if (parser.isSet(gpsOpt)) {
         if (gpsLink.open(parser.value(gpsOpt))) {
             if (parser.isSet(skipTimeModeOpt)) {
-                QTextStream(stderr) << "GPS Time Mode: overgeslagen (--skip-time-mode) — "
-                                        "alleen fix/satellietdata, geen Survey-In/Fixed-afhandeling.\n";
+                QTextStream(stderr) << "GPS Time Mode: skipped (--skip-time-mode) — "
+                                        "fix/satellite data only, no Survey-In/Fixed handling.\n";
             } else {
                 const quint32 minDurationS = parser.value(surveyInMinDurOpt).toUInt();
                 const double accuracyM = parser.value(surveyInAccOpt).toDouble();
-                // Vereiste 3D-variantie in mm² = (gewenste stddev in mm)^2.
+                // Required 3D variance in mm² = (desired stddev in mm)^2.
                 const double accuracyMm = accuracyM * 1000.0;
                 const quint32 varLimitMm2 = static_cast<quint32>(accuracyMm * accuracyMm);
                 const double thresholdM = parser.value(verifyThresholdOpt).toDouble();
 
                 if (parser.isSet(resetSurveyInOpt)) {
-                    // Bewuste "antenne verplaatst"-actie: eerst terug naar
-                    // Disabled, zodat TimeModeSupervisor::begin() hieronder
-                    // (die bij Disabled altijd een Survey-In start) gegarandeerd
-                    // een verse meting start i.p.v. het oude resultaat te
-                    // laten staan of eerst de automatische drempel-check te doen.
+                    // Deliberate "antenna moved" action: first go back to
+                    // Disabled, so that TimeModeSupervisor::begin() below
+                    // (which always starts a Survey-In when Disabled) is
+                    // guaranteed to start a fresh measurement instead of
+                    // leaving the old result in place or first doing the
+                    // automatic threshold check.
                     gpsLink.disableTimeMode();
-                    QTextStream(stderr) << "Time Mode teruggezet naar Disabled (--reset-survey-in) — "
-                                            "start een verse Survey-In.\n";
+                    QTextStream(stderr) << "Time Mode reset to Disabled (--reset-survey-in) — "
+                                            "starting a fresh Survey-In.\n";
                 }
 
-                // Altijd actief, geen CLI-vlag nodig — zie toelichting bovenaan
-                // dit bestand.
+                // Always active, no CLI flag needed — see the explanation
+                // at the top of this file.
                 timeModeSupervisor.begin(minDurationS, varLimitMm2, thresholdM);
-                QTextStream(stderr) << "GPS Time Mode: automatische Survey-In/Fixed-verificatie AANGEVRAAGD "
-                                        "(min " << minDurationS << "s, doel-nauwkeurigheid " << accuracyM
-                                     << "m, verplaatsingsdrempel " << thresholdM << "m) — wacht op reactie "
-                                        "van de module...\n";
+                QTextStream(stderr) << "GPS Time Mode: automatic Survey-In/Fixed verification REQUESTED "
+                                        "(min " << minDurationS << "s, target accuracy " << accuracyM
+                                     << "m, move threshold " << thresholdM << "m) — waiting for the "
+                                        "module's response...\n";
 
-                // Diagnostische timeout: als er na 5s nog steeds geen enkele
-                // CFG-TMODE-statusregel verschenen is (zie gotTimeModeResponse
-                // hierboven), reageert de module helemaal niet op onze
-                // statusvraag — dat is dus geen "niet actief"-resultaat maar
-                // een falende aanvraag, en dat verschil was zonder deze regel
-                // niet te zien in de logs.
+                // Diagnostic timeout: if after 5s still no CFG-TMODE status
+                // line has appeared at all (see gotTimeModeResponse above),
+                // the module isn't responding to our status request at
+                // all — so that's not a "not active" result but a failing
+                // request, and that difference wasn't visible in the logs
+                // without this line.
                 QTimer::singleShot(5000, &app, [&gotTimeModeResponse]() {
                     if (!gotTimeModeResponse) {
-                        QTextStream(stderr) << "Waarschuwing: geen CFG-TMODE3-antwoord ontvangen binnen 5s -- "
-                                                "de module reageert niet op de Time Mode-statusvraag. Mogelijke "
-                                                "oorzaken: deze module ondersteunt Time Mode toch niet, of er is "
-                                                "een protocolprobleem. Zie ook of er een ACK/NAK-regel verschenen "
-                                                "is.\n";
+                        QTextStream(stderr) << "Warning: no CFG-TMODE3 response received within 5s -- "
+                                                "the module isn't responding to the Time Mode status "
+                                                "request. Possible causes: this module doesn't actually "
+                                                "support Time Mode, or there's a protocol problem. Also "
+                                                "check whether an ACK/NAK line appeared.\n";
                     }
                 });
             }
         } else {
-            QTextStream(stderr) << "Waarschuwing: kon GPS-seriele poort niet openen: " << parser.value(gpsOpt) << "\n";
+            QTextStream(stderr) << "Warning: could not open GPS serial port: " << parser.value(gpsOpt) << "\n";
         }
     } else {
-        QTextStream(stderr) << "Waarschuwing: geen --gps opgegeven, GPS-tegel blijft leeg.\n";
+        QTextStream(stderr) << "Warning: no --gps given, GPS tile stays empty.\n";
     }
 
     QQmlApplicationEngine engine;
@@ -368,7 +366,7 @@ int main(int argc, char *argv[]) {
 
     engine.load(mainQmlUrl);
     if (engine.rootObjects().isEmpty()) {
-        QTextStream(stderr) << "Kon QML niet laden vanaf " << mainQmlUrl.toString() << "\n";
+        QTextStream(stderr) << "Could not load QML from " << mainQmlUrl.toString() << "\n";
         return -1;
     }
 

@@ -1,7 +1,7 @@
 import QtQuick 2.15
 
-// PageTitle.qml — herbruikbare paginatitel + gradiënt-onderstreping, zoals
-// ".page-title" in de HTML-mockup (op elke pagina hetzelfde).
+// PageTitle.qml — reusable page title + gradient underline, like
+// ".page-title" in the HTML mockup (the same on every page).
 
 Item {
     id: root

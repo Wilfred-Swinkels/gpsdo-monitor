@@ -1,7 +1,7 @@
 // GpsLink.cpp
 //
-// Zie GpsLink.h voor de volledige bronvermelding en byte-layout van de
-// gebruikte UBX-berichten (NAV-SVINFO, NAV-SOL, NAV-DOP).
+// See GpsLink.h for the full source references and byte layout of the
+// UBX messages used here (NAV-SVINFO, NAV-SOL, NAV-DOP).
 
 #include "GpsLink.h"
 
@@ -23,26 +23,26 @@ constexpr quint8 kClassCfg = 0x06;
 constexpr quint8 kIdCfgMsg = 0x01;
 constexpr quint8 kIdCfgTmode3 = 0x71;
 constexpr quint8 kIdNavSvin = 0x3B;
-constexpr quint8 kClassNmea = 0xF0; // standaard-NMEA-zinnen, voor CFG-MSG
+constexpr quint8 kClassNmea = 0xF0; // standard NMEA sentences, for CFG-MSG
 constexpr quint8 kClassAck = 0x05;
 constexpr quint8 kIdAckNak = 0x00;
 constexpr quint8 kIdAckAck = 0x01;
 constexpr quint8 kClassMon = 0x0A;
 constexpr quint8 kIdMonVer = 0x04;
 
-// Leest een vast-lengte, zero-terminated CH[n]-veld uit een payload als
-// QString — MON-VER (en een paar andere UBX-berichten) gebruiken dit
-// patroon voor tekstvelden i.p.v. lengte-prefixen.
+// Reads a fixed-length, zero-terminated CH[n] field from a payload as a
+// QString — MON-VER (and a couple of other UBX messages) uses this
+// pattern for text fields instead of length prefixes.
 QString readFixedCString(const QByteArray &payload, int offset, int len) {
     const QByteArray raw = payload.mid(offset, len);
     const int nul = raw.indexOf('\0');
     return QString::fromLatin1(nul >= 0 ? raw.left(nul) : raw);
 }
 
-// Kleine helpers om little-endian 32-bit velden in een CFG-payload op te
-// bouwen — de rest van dit bestand doet alleen het omgekeerde (uitlezen via
-// qFromLittleEndian), dit is de eerste plek die zelf een multi-byte veld
-// moet SCHRIJVEN (CFG-MSG hierboven is toevallig altijd 1-byte velden).
+// Small helpers to build little-endian 32-bit fields in a CFG payload — the
+// rest of this file only does the reverse (reading via qFromLittleEndian);
+// this is the first place that has to WRITE a multi-byte field itself
+// (CFG-MSG above happens to always use 1-byte fields).
 void appendU4(QByteArray &buf, quint32 v) {
     buf.append(static_cast<char>(v & 0xFF));
     buf.append(static_cast<char>((v >> 8) & 0xFF));
@@ -53,31 +53,31 @@ void appendI4(QByteArray &buf, qint32 v) {
     appendU4(buf, static_cast<quint32>(v));
 }
 
-// De rest van de app (TimeModeSupervisor, opgeslagen JSON, GpsdoModel) rekent
-// in 3D-variantie (mm²); de M8P rekent in directe nauwkeurigheid (0,1 mm).
+// The rest of the app (TimeModeSupervisor, saved JSON, GpsdoModel) works in
+// 3D variance (mm²); the M8P works in direct accuracy (0.1 mm).
 quint32 varMm2ToAcc01mm(quint32 varMm2) {
     return static_cast<quint32>(std::lround(std::sqrt(static_cast<double>(varMm2)) * 10.0));
 }
 quint32 acc01mmToVarMm2(quint32 acc01mm) {
     const double mm = acc01mm / 10.0;
     const double var = mm * mm;
-    // Begin van een Survey-In: nauwkeurigheid > 65 m past niet in u4 mm².
+    // Start of a Survey-In: accuracy > 65 m doesn't fit in u4 mm².
     constexpr double kMax = static_cast<double>(std::numeric_limits<quint32>::max());
     return var >= kMax ? std::numeric_limits<quint32>::max() : static_cast<quint32>(std::llround(var));
 }
 
-// CFG-TMODE3-payload (40 bytes), positie altijd in ECEF (lla-vlag = 0).
+// CFG-TMODE3 payload (40 bytes), position always in ECEF (lla flag = 0).
 QByteArray buildTmode3(quint8 mode, qint32 xCm, qint32 yCm, qint32 zCm,
                        quint32 fixedPosAcc01mm, quint32 svinMinDurS, quint32 svinAccLimit01mm) {
     QByteArray p;
     p.append(char(0));                 // version
     p.append(char(0));                 // reserved1
-    p.append(static_cast<char>(mode)); // flags, lage byte = mode
-    p.append(char(0));                 // flags, hoge byte (bit8 = lla)
+    p.append(static_cast<char>(mode)); // flags, low byte = mode
+    p.append(char(0));                 // flags, high byte (bit8 = lla)
     appendI4(p, xCm);
     appendI4(p, yCm);
     appendI4(p, zCm);
-    p.append(4, char(0));              // HP-delen X/Y/Z + reserved2
+    p.append(4, char(0));              // HP parts X/Y/Z + reserved2
     appendU4(p, fixedPosAcc01mm);
     appendU4(p, svinMinDurS);
     appendU4(p, svinAccLimit01mm);
@@ -99,7 +99,7 @@ bool GpsLink::open(const QString &portName) {
     m_port.setFlowControl(QSerialPort::NoFlowControl);
 
     if (!m_port.open(QIODevice::ReadWrite)) {
-        qWarning() << "GpsLink: kon" << portName << "niet openen:" << m_port.errorString();
+        qWarning() << "GpsLink: could not open" << portName << ":" << m_port.errorString();
         return false;
     }
 
@@ -107,11 +107,11 @@ bool GpsLink::open(const QString &portName) {
     m_lastFix = GpsFix{};
     enablePeriodicMessages();
 
-    // Zuiver informatief, eenmalig: vraag de software-/hardwareversie op
-    // (MON-VER, 0x0A 0x04, leeg-payload Poll Request net als CFG-TMODE
-    // hierboven). Geen configuratiewijziging, dus geen enkel risico —
-    // toegevoegd om te kunnen verifiëren of deze module zichzelf als
-    // timing-capable identificeert, zie versionInfoReceived() in de header.
+    // Purely informational, one-shot: request the software/hardware version
+    // (MON-VER, 0x0A 0x04, empty-payload Poll Request just like CFG-TMODE
+    // above). Not a configuration change, so zero risk — added so we can
+    // verify whether this module identifies itself as timing-capable, see
+    // versionInfoReceived() in the header.
     m_port.write(buildFrame(kClassMon, kIdMonVer, QByteArray()));
 
     return true;
@@ -150,27 +150,28 @@ bool GpsLink::requestAutoSurveyIn(quint32 minDurationSeconds, quint32 varLimitMm
     m_autoSurveyInPending = true;
     m_autoSurveyMinDurationSeconds = minDurationSeconds;
     m_autoSurveyVarLimitMm2 = varLimitMm2;
-    // Lege payload = poll: de module antwoordt met haar HUIDIGE instelling,
-    // zie handleCfgTmode3Response().
+    // Empty payload = poll: the module replies with its CURRENT setting,
+    // see handleCfgTmode3Response().
     m_port.write(buildFrame(kClassCfg, kIdCfgTmode3, QByteArray()));
     return true;
 }
 
 void GpsLink::enablePeriodicMessages() {
-    // CFG-MSG met een 3-byte payload (class, id, rate) zet de output-rate
-    // van dat bericht op de poort waarop het commando binnenkomt — hier dus
-    // UART1. rate=1 betekent: 1x per navigatie-epoche (standaard 1Hz op
-    // deze module). RAM-only, wordt niet weggeschreven naar flash/BBR — zie
-    // toelichting in GpsLink.h.
+    // CFG-MSG with a 3-byte payload (class, id, rate) sets the output rate
+    // of that message on the port the command arrives on — so UART1 here.
+    // rate=1 means: once per navigation epoch (1Hz by default on this
+    // module). RAM-only, not written to flash/BBR — see the explanation in
+    // GpsLink.h.
     //
-    // Eerst de standaard-NMEA-zinnen UIT op deze poort (GGA, GLL, GSA, GSV,
-    // RMC, VTG): deze app gebruikt ze niet, en samen met NAV-SVINFO voor
-    // GPS+GLONASS passen ze niet betrouwbaar in 9600 baud (~960 bytes/s).
+    // First turn OFF the standard NMEA sentences on this port (GGA, GLL,
+    // GSA, GSV, RMC, VTG): this app doesn't use them, and together with
+    // NAV-SVINFO for GPS+GLONASS they don't reliably fit in 9600 baud
+    // (~960 bytes/s).
     for (quint8 nmeaId = 0x00; nmeaId <= 0x05; ++nmeaId) {
         QByteArray payload;
         payload.append(static_cast<char>(kClassNmea));
         payload.append(static_cast<char>(nmeaId));
-        payload.append(char(0)); // rate 0 = uit
+        payload.append(char(0)); // rate 0 = off
         m_port.write(buildFrame(kClassCfg, kIdCfgMsg, payload));
     }
 
@@ -201,7 +202,7 @@ QByteArray GpsLink::buildFrame(quint8 msgClass, quint8 msgId, const QByteArray &
     frame.append(static_cast<char>((len >> 8) & 0xFF));
     frame.append(payload);
 
-    // Checksum over alles NA de 2 syncbytes (dus class t/m payload).
+    // Checksum over everything AFTER the 2 sync bytes (so class through payload).
     quint8 ckA = 0, ckB = 0;
     for (int i = 2; i < frame.size(); ++i) {
         ckA = static_cast<quint8>(ckA + static_cast<quint8>(frame[i]));
@@ -221,11 +222,11 @@ void GpsLink::processBuffer() {
     while (true) {
         const int syncIdx = m_rxBuffer.indexOf(QByteArray("\xB5\x62", 2));
         if (syncIdx < 0) {
-            // Geen volledige sync gevonden. Bewaar hooguit de laatste byte,
-            // voor het geval dat een losse 0xB5 het begin is van een sync
-            // die in de volgende leesbeurt compleet wordt (NMEA-tekst is
-            // 7-bit ASCII en kan 0xB5 sowieso nooit bevatten, dus dit is
-            // altijd ofwel een echte aankomende sync ofwel ruis).
+            // No full sync found. Keep at most the last byte, in case a
+            // lone 0xB5 is the start of a sync that completes on the next
+            // read (NMEA text is 7-bit ASCII and can never contain 0xB5
+            // anyway, so this is always either a genuine upcoming sync or
+            // noise).
             if (!m_rxBuffer.isEmpty() && static_cast<quint8>(m_rxBuffer.back()) == kSync1)
                 m_rxBuffer = m_rxBuffer.right(1);
             else
@@ -236,7 +237,7 @@ void GpsLink::processBuffer() {
             m_rxBuffer.remove(0, syncIdx);
 
         if (m_rxBuffer.size() < 6)
-            return; // wachten op class/id/length
+            return; // waiting for class/id/length
 
         const quint8 msgClass = static_cast<quint8>(m_rxBuffer[2]);
         const quint8 msgId = static_cast<quint8>(m_rxBuffer[3]);
@@ -244,17 +245,17 @@ void GpsLink::processBuffer() {
             reinterpret_cast<const uchar *>(m_rxBuffer.constData() + 4));
 
         if (payloadLen > kMaxPlausiblePayload) {
-            // Onwaarschijnlijk grote lengte: waarschijnlijk toevallige
-            // 0xB5 0x62-bytes binnen een payload i.p.v. een echte sync.
-            // Sla alleen deze 2 syncbytes over en zoek verder, i.p.v. voor
-            // altijd op nooit-komende data te blijven wachten.
+            // Implausibly large length: probably a coincidental 0xB5 0x62
+            // byte pair inside a payload rather than a genuine sync. Skip
+            // only these 2 sync bytes and keep searching, instead of
+            // waiting forever for data that will never arrive.
             m_rxBuffer.remove(0, 2);
             continue;
         }
 
         const int frameLen = 6 + payloadLen + 2;
         if (m_rxBuffer.size() < frameLen)
-            return; // wachten op de rest van dit bericht
+            return; // waiting for the rest of this message
 
         quint8 ckA = 0, ckB = 0;
         for (int i = 2; i < 6 + payloadLen; ++i) {
@@ -267,13 +268,13 @@ void GpsLink::processBuffer() {
         if (ckA == gotCkA && ckB == gotCkB) {
             dispatch(msgClass, msgId, m_rxBuffer.mid(6, payloadLen));
         } else {
-            emit errorOccurred(QStringLiteral("UBX-checksum-fout (class=0x%1 id=0x%2) — bericht genegeerd")
+            emit errorOccurred(QStringLiteral("UBX checksum error (class=0x%1 id=0x%2) — message discarded")
                                     .arg(msgClass, 2, 16, QLatin1Char('0'))
                                     .arg(msgId, 2, 16, QLatin1Char('0')));
         }
 
         m_rxBuffer.remove(0, frameLen);
-        // Loop verder: er kan meteen nog een volledig bericht in de buffer zitten.
+        // Keep looping: there may already be another full message in the buffer.
     }
 }
 
@@ -289,8 +290,8 @@ void GpsLink::dispatch(quint8 msgClass, quint8 msgId, const QByteArray &payload)
     } else if (msgClass == kClassNav && msgId == kIdNavSvin) {
         handleNavSvin(payload);
     } else if (msgClass == kClassCfg && msgId == kIdCfgTmode3) {
-        // Komt hier alleen binnen als antwoord op onze eigen poll request
-        // uit requestAutoSurveyIn() -- de module stuurt dit niet ongevraagd.
+        // Only arrives here as a reply to our own poll request from
+        // requestAutoSurveyIn() -- the module doesn't send this unsolicited.
         handleCfgTmode3Response(payload);
     } else if (msgClass == kClassAck && msgId == kIdAckAck) {
         handleAck(payload, true);
@@ -299,9 +300,9 @@ void GpsLink::dispatch(quint8 msgClass, quint8 msgId, const QByteArray &payload)
     } else if (msgClass == kClassMon && msgId == kIdMonVer) {
         handleMonVer(payload);
     }
-    // Andere klasse/id-combinaties (bv. ACK-ACK op onze CFG-MSG-commando's)
-    // worden bewust genegeerd — dit is geen generieke UBX-bibliotheek, alleen
-    // wat dit project nodig heeft.
+    // Other class/id combinations (e.g. ACK-ACK for our CFG-MSG commands)
+    // are deliberately ignored — this is not a generic UBX library, just
+    // what this project needs.
 }
 
 void GpsLink::handleNavSvinfo(const QByteArray &payload) {
@@ -335,7 +336,7 @@ void GpsLink::handleNavSol(const QByteArray &payload) {
     if (payload.size() < 52)
         return;
 
-    GpsFix fix = m_lastFix; // hdop komt uit NAV-DOP, hier behouden
+    GpsFix fix = m_lastFix; // hdop comes from NAV-DOP, preserved here
     fix.fixType = static_cast<quint8>(payload[10]);
     const quint8 flags = static_cast<quint8>(payload[11]);
     fix.fixOk = (flags & 0x01) != 0;
@@ -359,7 +360,7 @@ void GpsLink::handleNavDop(const QByteArray &payload) {
     if (payload.size() < 18)
         return;
 
-    GpsFix fix = m_lastFix; // fixType/numSatellites/pdop komen uit NAV-SOL
+    GpsFix fix = m_lastFix; // fixType/numSatellites/pdop come from NAV-SOL
     fix.hdop = qFromLittleEndian<quint16>(
                    reinterpret_cast<const uchar *>(payload.constData() + 12)) / 100.0;
     fix.valid = true;
@@ -372,7 +373,7 @@ void GpsLink::handleNavPosllh(const QByteArray &payload) {
     if (payload.size() < 28)
         return;
 
-    GpsFix fix = m_lastFix; // fixType/hdop/etc. komen uit NAV-SOL/NAV-DOP
+    GpsFix fix = m_lastFix; // fixType/hdop/etc. come from NAV-SOL/NAV-DOP
     const qint32 lon = qFromLittleEndian<qint32>(
         reinterpret_cast<const uchar *>(payload.constData() + 4));
     const qint32 lat = qFromLittleEndian<qint32>(
@@ -396,7 +397,7 @@ void GpsLink::handleNavSvin(const QByteArray &payload) {
     s.meanXcm = qFromLittleEndian<qint32>(p + 12);
     s.meanYcm = qFromLittleEndian<qint32>(p + 16);
     s.meanZcm = qFromLittleEndian<qint32>(p + 20);
-    // p+24..26: sub-cm-delen, hier niet relevant.
+    // p+24..26: sub-cm parts, not relevant here.
     s.meanVarMm2 = acc01mmToVarMm2(qFromLittleEndian<quint32>(p + 28));
     s.observations = qFromLittleEndian<quint32>(p + 32);
     s.valid = p[36] != 0;
@@ -414,17 +415,17 @@ void GpsLink::handleCfgTmode3Response(const QByteArray &payload) {
 
     if (!m_autoSurveyInPending)
         return;
-    m_autoSurveyInPending = false; // eenmalig -- zie header-toelichting
+    m_autoSurveyInPending = false; // one-shot -- see header explanation
 
     if (timeMode == 0) {
-        // Nog Disabled: dit is de eerste keer voor deze module (of de
-        // module is stroomloos geweest sinds de vorige keer) -- nu pas
-        // echt Survey-In starten.
+        // Still Disabled: this is the first time for this module (or the
+        // module has been power-cycled since last time) -- now actually
+        // start Survey-In.
         startSurveyIn(m_autoSurveyMinDurationSeconds, m_autoSurveyVarLimitMm2);
     }
-    // timeMode == 1 (Survey-In loopt al) of == 2 (al Fixed): bewust NIETS
-    // doen -- dat bestaande resultaat blijft met rust. Zie GpsLink.h voor
-    // waarom dit geen "is de antenne verplaatst?"-detectie doet.
+    // timeMode == 1 (Survey-In already running) or == 2 (already Fixed):
+    // deliberately do NOTHING -- leave that existing result alone. See
+    // GpsLink.h for why this does not do "has the antenna moved?" detection.
 }
 
 void GpsLink::handleAck(const QByteArray &payload, bool acked) {
@@ -436,8 +437,8 @@ void GpsLink::handleAck(const QByteArray &payload, bool acked) {
 }
 
 void GpsLink::handleMonVer(const QByteArray &payload) {
-    // 40 + 30*Num bytes: swVersion(CH[30]) hwVersion(CH[10]) gevolgd door
-    // Num × extension(CH[30]) — zie GpsLink.h/spec-verwijzing bij
+    // 40 + 30*Num bytes: swVersion(CH[30]) hwVersion(CH[10]) followed by
+    // Num × extension(CH[30]) — see GpsLink.h / spec reference at
     // versionInfoReceived().
     if (payload.size() < 40)
         return;

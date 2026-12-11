@@ -1,10 +1,10 @@
 import QtQuick 2.15
 
-// GpsFixPage.qml — pagina 4: fix type / nauwkeurigheid / sats gebruikt als
-// 3 tiles, gevolgd door een verticaal staafdiagram (op verzoek 10-12-2026,
-// i.p.v. de vorige horizontale top-8-balkjes) met ALLE zichtbare
-// satellieten, gesorteerd op SVID (stabiele volgorde — anders springen de
-// kolommen steeds om bij elke CN0-wijziging) i.p.v. beperkt tot de top 8.
+// GpsFixPage.qml — page 4: fix type / accuracy / sats used as
+// 3 tiles, followed by a vertical bar chart (at user request 2026-12-10,
+// replacing the previous horizontal top-8 bars) showing ALL visible
+// satellites, sorted by SVID (stable order — otherwise the columns
+// keep swapping around on every CN0 change) instead of being limited to the top 8.
 
 Item {
     id: page
@@ -75,47 +75,47 @@ Item {
                     height: tilesRow.height
                     uiScale: page.uiScale; colTile: page.colTile; colBorder: page.colBorder
                     colInkDim: page.colInkDim; colIce: page.colIce
-                    // Survey-In-nauwkeurigheid i.p.v. HDOP (op verzoek,
-                    // 10-12-2026) -- zelfde waarde als in de Survey-In-
-                    // statusregel hieronder, hier als snel-afleesbare tegel.
-                    label: "NAUWKEURIGHEID"; value: gpsdoModel.surveyInAccuracyText
+                    // Survey-In accuracy instead of HDOP (at user request,
+                    // 2026-12-10) -- same value as in the Survey-In
+                    // status line below, here as a quick-glance tile.
+                    label: "ACCURACY"; value: gpsdoModel.surveyInAccuracyText
                 }
                 DataTile {
                     width: (tilesRow.width - 2 * tilesRow.spacing) / 3
                     height: tilesRow.height
                     uiScale: page.uiScale; colTile: page.colTile; colBorder: page.colBorder
                     colInkDim: page.colInkDim; colIce: page.colIce
-                    label: "SATS GEBRUIKT"; value: gpsdoModel.hasGpsData ? gpsdoModel.satsUsed : "—"
+                    label: "SATS USED"; value: gpsdoModel.hasGpsData ? gpsdoModel.satsUsed : "—"
                 }
             }
 
-            // --- Time Mode Survey-In-status (UBX-NAV-SVIN) -----------------
-            // Altijd zichtbaar (i.p.v. conditioneel verborgen) zodat de
-            // barChart-hoogte hieronder een vaste, eenvoudige aftrek kan
-            // blijven — zelfde "—" bij geen data-conventie als de rest van
-            // de app. GPS Time Mode start automatisch zodra --gps opgegeven
-            // is (geen aparte CLI-vlag meer nodig), zie main.cpp/
-            // TimeModeSupervisor.h. Op verzoek fors groter dan de rest van
-            // de kleine label-tekst op deze pagina — dit is de enige regel
-            // die in één oogopslag leesbaar moet zijn vanaf een afstandje.
+            // --- Time Mode Survey-In status (UBX-NAV-SVIN) -----------------
+            // Always visible (instead of conditionally hidden) so that the
+            // barChart height below can remain a fixed, simple subtraction —
+            // same "—" for no-data convention as the rest of
+            // the app. GPS Time Mode starts automatically as soon as --gps is
+            // given (no separate CLI flag needed anymore), see main.cpp/
+            // TimeModeSupervisor.h. Deliberately made much larger than the rest of
+            // the small label text on this page — this is the only line
+            // that needs to be readable at a glance from a distance.
             Text {
                 id: surveyInStatus
                 width: parent.width
                 elide: Text.ElideRight
                 text: "Survey-In: " + (gpsdoModel.surveyInActive
-                          ? "bezig — " + gpsdoModel.surveyInDurationText + ", " + gpsdoModel.surveyInObservations
-                            + "x, huidig " + gpsdoModel.surveyInAccuracyText
+                          ? "in progress — " + gpsdoModel.surveyInDurationText + ", " + gpsdoModel.surveyInObservations
+                            + "x, current " + gpsdoModel.surveyInAccuracyText
                           : (gpsdoModel.surveyInValid
-                              ? "voltooid (Fixed Mode) — " + gpsdoModel.surveyInDurationText + ", "
+                              ? "completed (Fixed Mode) — " + gpsdoModel.surveyInDurationText + ", "
                                 + gpsdoModel.surveyInAccuracyText
-                              : "niet actief"))
+                              : "not active"))
                 color: page.colInk
                 font.pixelSize: 24 * page.uiScale
                 font.bold: true
                 font.family: "monospace"
             }
 
-            // --- verticaal staafdiagram, alle satellieten -------------------
+            // --- vertical bar chart, all satellites -------------------
             Item {
                 id: barChart
                 width: parent.width
@@ -148,10 +148,10 @@ Item {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     width: Math.max(1, parent.width - 2)
                                     height: Math.max(2, (parent.height - 2) * Math.min(1, modelData.cno / 50))
-                                    // Actief in de fix -> felle rand, net als
-                                    // de felgele markering op de Skyplot-
-                                    // pagina — in één oogopslag te zien welke
-                                    // kolommen daadwerkelijk meetellen.
+                                    // Active in the fix -> bright border, just like
+                                    // the bright yellow marker on the Skyplot
+                                    // page — shows at a glance which
+                                    // columns actually count toward the fix.
                                     color: page.cn0Color(modelData.cno)
                                     border.width: modelData.usedInFix ? 1.5 : 0
                                     border.color: page.colIce
@@ -174,7 +174,7 @@ Item {
                 Text {
                     visible: page.allSats.length === 0
                     anchors.centerIn: parent
-                    text: "geen satellietdata"
+                    text: "no satellite data"
                     color: page.colInkDim
                     font.pixelSize: 12 * page.uiScale
                     horizontalAlignment: Text.AlignHCenter

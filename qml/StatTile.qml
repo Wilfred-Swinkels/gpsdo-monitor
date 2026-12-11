@@ -1,19 +1,20 @@
 import QtQuick 2.15
 
-// StatTile.qml — herbruikbare label+waarde-tegel voor de 2x3 grids.
+// StatTile.qml — reusable label+value tile for the 2x3 grids.
 //
-// De waarde is bewust verankerd ONDER het label (anchors.top: labelText.bottom)
-// in plaats van los aan de onderkant van de tegel — met twee onafhankelijk
-// verankerde teksten (label boven, waarde onder) bleek op de echte hardware
-// dat ze alsnog overlapten zodra de tegel kleiner was dan verwacht (zie
-// projectbrief/chatgeschiedenis: foto liet "SATS GEBRUIK9" en dergelijke
-// zien). Met deze keten kán dat niet meer: de waarde begint pas ná het
-// label, hoe klein de tegel ook is. `clip: true` op de tegel zelf voorkomt
-// dat de waarde zichtbaar buiten de tegelrand loopt als de tegel écht te
-// klein is.
+// The value is deliberately anchored BELOW the label (anchors.top:
+// labelText.bottom) instead of being anchored separately to the bottom of
+// the tile — with two independently anchored texts (label on top, value
+// at the bottom), real hardware testing showed they could still overlap
+// once the tile was smaller than expected (see project brief/chat
+// history: a photo showed "SATS USED9" and similar). With this chain
+// that can no longer happen: the value only starts after the label, no
+// matter how small the tile gets. `clip: true` on the tile itself
+// prevents the value from visibly running outside the tile edge if the
+// tile is really too small.
 //
-// `uiScale` komt via OverviewPage door vanuit main.qml (werkelijke
-// schermbreedte / 720) — zie main.qml voor de volledige uitleg.
+// `uiScale` is passed through via OverviewPage from main.qml (actual
+// screen width / 720) — see main.qml for the full explanation.
 
 Rectangle {
     id: tile
@@ -47,11 +48,11 @@ Rectangle {
     }
 
     Text {
-        // Vult de hele ruimte ónder het label (niet alleen de eigen
-        // tekst-hoogte) en centreert de waarde daarbinnen, zowel
-        // horizontaal als verticaal — vandaar zowel top ALS bottom
-        // verankerd. De keten (top: labelText.bottom) blijft staan, dus dit
-        // kan nog steeds nooit over het label heen lopen.
+        // Fills the entire space BELOW the label (not just its own text
+        // height) and centers the value within that, both horizontally
+        // and vertically — hence being anchored to both top AND bottom.
+        // The chain (top: labelText.bottom) still holds, so this can
+        // still never run over the label.
         anchors.top: labelText.bottom
         anchors.bottom: parent.bottom
         anchors.left: parent.left

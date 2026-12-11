@@ -1,26 +1,26 @@
 [Unit]
-# gpsdo-monitor.service -- start de touchscreen-UI automatisch bij het
-# opstarten van de Pi, los van elke SSH-sessie. Aanleiding: handmatig
-# starten via SSH liep tegen twee "Permission denied"-problemen aan die
-# er bij een eerdere, LOKALE (fysieke console) sessie niet waren:
-#   1. FllLink/GpsLink konden /dev/ttyUSB0 en /dev/ttyACM0 niet openen
-#      ("Permission error while locking the device") -- seriele poorten
-#      zijn normaal group "dialout", en een losse SSH-login hoeft daar
-#      geen lid van te zijn/te blijven na een group-wijziging zonder
-#      opnieuw in te loggen.
+# gpsdo-monitor.service -- starts the touchscreen UI automatically when the
+# Pi boots, independent of any SSH session. Motivation: starting manually
+# via SSH ran into two "Permission denied" problems that didn't occur
+# during an earlier, LOCAL (physical console) session:
+#   1. FllLink/GpsLink couldn't open /dev/ttyUSB0 and /dev/ttyACM0
+#      ("Permission error while locking the device") -- serial ports are
+#      normally group "dialout", and a plain SSH login doesn't automatically
+#      belong to/stay in that group after a group change without logging
+#      in again.
 #   2. "Could not set/queue DRM mode/page flip ... (Permission denied)"
-#      op HDMI1 -- eglfs praat rechtstreeks met /dev/dri/card0 (KMS), en
-#      systemd-logind geeft dat soort device-toegang dynamisch alleen aan
-#      de actieve LOKALE ("seat0") sessie, niet automatisch aan een
-#      SSH-sessie.
-# Draaien als root omgaat BEIDE problemen in een keer (root heeft altijd
-# toegang tot elk device-node, ongeacht group/seat-ACL's) -- een gangbare,
-# pragmatische keuze voor een toestel met precies 1 taak en geen andere
-# gebruikers/netwerkblootstelling. Environment=HOME hieronder zorgt dat
-# TimeModeSupervisor's opgeslagen-positie-JSON (zie GpsLink.h/
-# TimeModeSupervisor.h) toch onder wilfreds eigen homedir blijft staan --
-# QStandardPaths::AppDataLocation leest gewoon $HOME, ongeacht de
-# daadwerkelijke UID waaronder het proces draait.
+#      on HDMI1 -- eglfs talks directly to /dev/dri/card0 (KMS), and
+#      systemd-logind only dynamically grants that kind of device access to
+#      the active LOCAL ("seat0") session, not automatically to an SSH
+#      session.
+# Running as root works around BOTH problems at once (root always has
+# access to every device node, regardless of group/seat ACLs) -- a
+# reasonable, pragmatic choice for a device with exactly 1 job and no other
+# users/network exposure. Environment=HOME below makes sure
+# TimeModeSupervisor's saved-position JSON (see GpsLink.h/
+# TimeModeSupervisor.h) still ends up under Wilfred's own home directory --
+# QStandardPaths::AppDataLocation just reads $HOME, regardless of the
+# actual UID the process runs as.
 Description=GPSDO Monitor UI (720x720 touchscreen dashboard)
 After=multi-user.target
 Wants=multi-user.target

@@ -1,17 +1,17 @@
 import QtQuick 2.15
 
-// DataTile.qml — herbruikbare tegel voor de FLL-state/GPS-fix/nauwkeurig-
-// heid-pagina's: waarde BOVEN, label ONDER (".data-tile .v"/".k" in de
-// HTML-mockup — andere volgorde dan StatTile op Overview, met opzet: dit
-// volgt de mockup exact voor deze nieuwe pagina's).
+// DataTile.qml — reusable tile for the FLL-state/GPS-fix/accuracy pages:
+// value ON TOP, label BELOW (".data-tile .v"/".k" in the HTML mockup —
+// a different order than StatTile on Overview, deliberately: this
+// follows the mockup exactly for these newer pages).
 //
-// `tappable` (18-08-2026, toegevoegd voor de ALARM LATCH-tegel z'n
-// "tik om te wissen"-functie): standaard false, dus alle ~20 bestaande
-// DataTile-instanties elders (DAC/FREQ/SAMPLE-TELLER/etc.) blijven
-// precies zoals ze waren — geen MouseArea actief, geen visuele wijziging.
-// Alleen tegels die expliciet `tappable: true` zetten krijgen de ijsblauwe
-// rand + druk-highlight + korte flash, en sturen bij een tik het `tapped()`-
-// signaal naar wie 'm gebruikt.
+// `tappable` (2026-08-18, added for the ALARM LATCH tile's "tap to
+// clear" function): defaults to false, so all ~20 existing DataTile
+// instances elsewhere (DAC/FREQ/SAMPLE COUNTER/etc.) remain exactly as
+// they were — no MouseArea active, no visual change. Only tiles that
+// explicitly set `tappable: true` get the ice-blue border + press
+// highlight + brief flash, and emit the `tapped()` signal to whoever
+// uses it when tapped.
 
 Rectangle {
     id: tile
@@ -62,9 +62,9 @@ Rectangle {
         }
     }
 
-    // Korte bevestigingsflits bij een tik — de eigenlijke waarde (bv.
-    // "Geen alarm") komt pas terug met de eerstvolgende 16s-statusregel,
-    // dus zonder dit zou een tik geen enkele directe feedback geven.
+    // Brief confirmation flash on a tap — the actual value (e.g. "No
+    // alarm") only comes back with the next 16s status line, so without
+    // this a tap would give no immediate feedback at all.
     Rectangle {
         id: flashOverlay
         anchors.fill: parent

@@ -1,12 +1,12 @@
 // Mcp3426Adc.cpp
 //
-// Zie Mcp3426Adc.h voor de volledige bronvermelding en registerlayout.
+// See Mcp3426Adc.h for the full source references and register layout.
 //
-// I2C op Linux/Raspberry Pi loopt hier via de kale i2c-dev-interface
-// (open() + ioctl(I2C_SLAVE) + write()/read() op /dev/i2c-N), niet via een
-// Qt-klasse — Qt heeft geen ingebouwde I2C-ondersteuning. Dat betekent
-// blokkerende systeemcalls, en dat is precies waarom deze klasse zijn eigen
-// QThread heeft: de I2C-polling mag de QML/UI-thread nooit raken.
+// I2C on Linux/Raspberry Pi here goes through the plain i2c-dev interface
+// (open() + ioctl(I2C_SLAVE) + write()/read() on /dev/i2c-N), not through
+// a Qt class — Qt has no built-in I2C support. That means blocking system
+// calls, and that's exactly why this class has its own QThread: the I2C
+// polling must never touch the QML/UI thread.
 
 #include "Mcp3426Adc.h"
 
@@ -51,10 +51,10 @@ void Mcp3426Adc::stop() {
 }
 
 void Mcp3426Adc::init() {
-    // Draait al op m_thread (aangeroepen via QThread::started).
+    // Already running on m_thread (invoked via QThread::started).
     m_fd = ::open(m_i2cDevice.toLocal8Bit().constData(), O_RDWR);
     if (m_fd < 0) {
-        emit errorOccurred(QStringLiteral("kon %1 niet openen: %2")
+        emit errorOccurred(QStringLiteral("could not open %1: %2")
                                 .arg(m_i2cDevice, QString::fromLocal8Bit(std::strerror(errno))));
         return;
     }
@@ -63,8 +63,8 @@ void Mcp3426Adc::init() {
     connect(m_timer, &QTimer::timeout, this, &Mcp3426Adc::pollOnce);
     m_timer->start(m_pollIntervalMs);
 
-    // Meteen één ronde doen i.p.v. te wachten op de eerste timer-tick, zodat
-    // de eerste waarden er niet pas na pollIntervalMs zijn.
+    // Do one round immediately instead of waiting for the first timer
+    // tick, so the first values aren't delayed by pollIntervalMs.
     pollOnce();
 }
 
@@ -72,7 +72,7 @@ void Mcp3426Adc::pollOnce() {
     qint16 raw = 0;
 
     if (readChannel(m_ch1, raw)) {
-        const double adcVolts = (raw / 32768.0) * kVref; // 1x gain, ±2.048V volle schaal
+        const double adcVolts = (raw / 32768.0) * kVref; // 1x gain, ±2.048V full scale
         emit voltageRead(m_ch1.name, adcVolts * m_ch1.dividerRatio, raw);
     }
     if (readChannel(m_ch2, raw)) {
@@ -86,7 +86,7 @@ bool Mcp3426Adc::readChannel(const ChannelConfig &cfg, qint16 &rawCodeOut) {
         return false;
 
     if (ioctl(m_fd, I2C_SLAVE, m_i2cAddress) < 0) {
-        emit errorOccurred(QStringLiteral("I2C_SLAVE ioctl faalde voor adres 0x%1: %2")
+        emit errorOccurred(QStringLiteral("I2C_SLAVE ioctl failed for address 0x%1: %2")
                                 .arg(m_i2cAddress, 2, 16, QLatin1Char('0'))
                                 .arg(QString::fromLocal8Bit(std::strerror(errno))));
         return false;
@@ -99,25 +99,26 @@ bool Mcp3426Adc::readChannel(const ChannelConfig &cfg, qint16 &rawCodeOut) {
     if (!writeConfig(configByte))
         return false;
 
-    // Conversietijd afwachten vóór de eerste leespoging (zie kConversionTimeMs).
+    // Wait out the conversion time before the first read attempt (see
+    // kConversionTimeMs).
     QThread::msleep(kConversionTimeMs);
 
     for (int attempt = 0; attempt < kMaxPollAttempts; ++attempt) {
         quint8 configEcho = 0;
         qint16 raw = 0;
         if (!readResult(configEcho, raw))
-            return false; // readResult heeft zelf al errorOccurred ge-emit
+            return false; // readResult has already emitted errorOccurred itself
 
         if ((configEcho & kNotReadyMask) == 0) {
-            // RDY-bit is 0: conversie klaar, dit is een verse sample.
+            // RDY bit is 0: conversion done, this is a fresh sample.
             rawCodeOut = raw;
             return true;
         }
         QThread::msleep(kPollRetryDelayMs);
     }
 
-    emit errorOccurred(QStringLiteral("MCP3426 kanaal %1 ('%2'): geen conversie klaar na %3ms — "
-                                       "bekabeling/adres controleren")
+    emit errorOccurred(QStringLiteral("MCP3426 channel %1 ('%2'): no conversion ready after %3ms — "
+                                       "check wiring/address")
                             .arg(cfg.channel)
                             .arg(cfg.name)
                             .arg(kConversionTimeMs + kMaxPollAttempts * kPollRetryDelayMs));
@@ -126,7 +127,7 @@ bool Mcp3426Adc::readChannel(const ChannelConfig &cfg, qint16 &rawCodeOut) {
 
 bool Mcp3426Adc::writeConfig(quint8 configByte) {
     if (::write(m_fd, &configByte, 1) != 1) {
-        emit errorOccurred(QStringLiteral("I2C-write naar MCP3426 faalde: %1")
+        emit errorOccurred(QStringLiteral("I2C write to MCP3426 failed: %1")
                                 .arg(QString::fromLocal8Bit(std::strerror(errno))));
         return false;
     }
@@ -134,11 +135,12 @@ bool Mcp3426Adc::writeConfig(quint8 configByte) {
 }
 
 bool Mcp3426Adc::readResult(quint8 &configByteOut, qint16 &rawCodeOut) {
-    // 3 bytes: 2 databytes (MSB eerst, sign-extended two's complement over
-    // de volle 16 bit) + het actuele configuratiebyte (bevat de RDY-status).
+    // 3 bytes: 2 data bytes (MSB first, sign-extended two's complement over
+    // the full 16 bits) + the current configuration byte (contains the RDY
+    // status).
     quint8 buf[3] = {0, 0, 0};
     if (::read(m_fd, buf, sizeof(buf)) != static_cast<ssize_t>(sizeof(buf))) {
-        emit errorOccurred(QStringLiteral("I2C-read van MCP3426 faalde: %1")
+        emit errorOccurred(QStringLiteral("I2C read from MCP3426 failed: %1")
                                 .arg(QString::fromLocal8Bit(std::strerror(errno))));
         return false;
     }

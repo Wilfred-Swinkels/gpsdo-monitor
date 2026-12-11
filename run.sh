@@ -1,19 +1,19 @@
 #!/bin/bash
-# run.sh — "batch file"-achtige starter voor gpsdo_app op de Pi: regelt de
-# juiste map + EGLFS-omgevingsvariabelen in één keer, zodat je niet meer
-# elke keer handmatig `cd` + `QT_QPA_PLATFORM=eglfs ...` hoeft te typen.
+# run.sh — "batch file"-style launcher for gpsdo_app on the Pi: sets up the
+# right directory + EGLFS environment variables in one go, so you don't have
+# to manually type `cd` + `QT_QPA_PLATFORM=eglfs ...` every time.
 #
-# Werkt vanaf ELKE directory (ook via een symlink, zie hieronder) -- het
-# script zoekt zijn EIGEN locatie op en cd't daarnaartoe, dus de relatieve
-# ./build/gpsdo_app-aanroep klopt altijd, ongeacht vanwaar je het aanroept.
+# Works from ANY directory (even via a symlink, see below) -- the script
+# finds its OWN location and cd's there, so the relative ./build/gpsdo_app
+# call is always correct, regardless of where you invoke it from.
 #
-# Eenmalig installeren als los "commando" (op verzoek van Wilfred, i.p.v.
-# steeds de volledige regel te moeten typen):
+# Install once as a standalone "command" (at Wilfred's request, instead of
+# having to type the full line every time):
 #   chmod +x run.sh
 #   sudo ln -s "$(pwd)/run.sh" /usr/local/bin/gpsdo-monitor
-# Daarna volstaat overal gewoon: gpsdo-monitor
+# After that, just: gpsdo-monitor
 #
-# Extra argumenten worden doorgegeven aan gpsdo_app, bv.:
+# Extra arguments are passed through to gpsdo_app, e.g.:
 #   gpsdo-monitor --reset-survey-in
 
 set -e
@@ -24,35 +24,35 @@ cd "$SCRIPT_DIR"
 export QT_QPA_PLATFORM=eglfs
 export QT_QPA_EGLFS_HIDECURSOR=1
 
-# --tsic 17: TSic 506F "Base plate"-temperatuursensor op BCM-GPIO17,
-# toegevoegd 18-08-2026 nadat bleek dat de tegel/trendpagina leeg bleef
-# ("—") omdat deze vlag hier nog ontbrak — de driver was al empirisch
-# gevalideerd en aan GpsdoModel/QML gekoppeld, maar gpsdo_app kreeg de
-# vlag simpelweg nooit doorgegeven. Vereist root, wat deze service toch al
-# als zodanig draait (zie systemd/gpsdo-monitor.service).
+# --tsic 17: TSic 506F "Base plate" temperature sensor on BCM GPIO17, added
+# 18-08-2026 after it turned out the tile/trend page stayed empty ("—")
+# because this flag was missing here — the driver was already empirically
+# validated and wired up to GpsdoModel/QML, but gpsdo_app simply never got
+# the flag passed through. Requires root, which this service already runs
+# as anyway (see systemd/gpsdo-monitor.service).
 #
-# --adc /dev/i2c-1 --bite 27: MCP3426 (lamp-/xtal-spanning) + BITE-lock-
-# detect, toegevoegd 18-08-2026 nadat de PCB/bekabeling klaar was. Zelfde
-# les als bij --tsic hierboven: zonder deze vlaggen hier expliciet erbij
-# te zetten, blijven die tegels/pagina's leeg, ook al zijn de drivers zelf
-# klaar. LET OP: in tegenstelling tot --tsic zijn Mcp3426Adc en
-# BiteLockDriver NOG NIET empirisch tegen echte hardware getest — als de
-# lamp-/xtal-/RB LOCK-tegels na een herstart iets geks tonen (bv. een
-# spanning die duidelijk niet klopt), eerst los verifiëren met
-# `sudo systemctl stop gpsdo-monitor && sudo ./build/gpsdo_test_cli --adc
-# /dev/i2c-1 --bite 27` vóór verder te zoeken in de UI-laag.
+# --adc /dev/i2c-1 --bite 27: MCP3426 (lamp/xtal voltage) + BITE lock
+# detect, added 18-08-2026 once the PCB/wiring was ready. Same lesson as
+# with --tsic above: without explicitly adding these flags here, those
+# tiles/pages stay empty even though the drivers themselves are ready. NOTE:
+# unlike --tsic, Mcp3426Adc and BiteLockDriver have NOT YET been empirically
+# tested against real hardware — if the lamp/xtal/RB LOCK tiles show
+# something odd after a restart (e.g. a voltage that's clearly wrong),
+# first verify standalone with `sudo systemctl stop gpsdo-monitor &&
+# sudo ./build/gpsdo_test_cli --adc /dev/i2c-1 --bite 27` before digging
+# further into the UI layer.
 #
-# --lamp-history: NIET hier expliciet gezet, de default in main.cpp
-# ("lamp_history.csv", relatief t.o.v. de working directory — dankzij de
-# cd hierboven dus de repo-root) volstaat. Toegevoegd 18-08-2026 n.a.v.
-# Wilfreds terechte opmerking dat 1 sample/uur zinloos is zolang de
-# geschiedenis niet herstarts overleeft — staat in .gitignore, dus die
-# groeit los van git pull/push.
+# --lamp-history: NOT explicitly set here, the default in main.cpp
+# ("lamp_history.csv", relative to the working directory — thanks to the
+# cd above, that's the repo root) is enough. Added 18-08-2026 following
+# Wilfred's valid point that 1 sample/hour is pointless unless the history
+# survives a restart — listed in .gitignore, so it grows independently of
+# git pull/push.
 #
-# --fll-gpio-tx 5 --fll-gpio-rx 6: vervangt sinds 2026-09-07 de oude
-# --fll /dev/ttyUSB0 (USB-TTL-adapter) — de FLL (PIC18F2220 met VE2ZAZ-
-# firmware op Wilfreds HAT) hangt nu rechtstreeks aan GPIO5/6, bit-bang-
-# seriëel via pigpio. Zie FllLink.h/PROJECT_NOTES.md voor de volledige
-# toelichting en de empirische validatie die hieraan voorafging.
+# --fll-gpio-tx 5 --fll-gpio-rx 6: since 2026-09-07, replaces the old
+# --fll /dev/ttyUSB0 (USB-TTL adapter) — the FLL (PIC18F2220 with VE2ZAZ
+# firmware on Wilfred's HAT) now hangs directly off GPIO5/6, bit-bang serial
+# via pigpio. See FllLink.h/PROJECT_NOTES.md for the full explanation and
+# the empirical validation that preceded this.
 exec ./build/gpsdo_app --fll-gpio-tx 5 --fll-gpio-rx 6 --gps /dev/serial0 --tsic 17 \
     --adc /dev/i2c-1 --bite 27 "$@"

@@ -1,41 +1,42 @@
 #pragma once
 //
-// FllLink.h — bit-bang-seriële link + snel-lock-strategie voor de VE2ZAZ
-// GPS Std FLL-controller (op Wilfreds HAT: een PIC18F2220 die de VE2ZAZ-
-// firmware draait, bereikt via GPIO i.p.v. een USB-TTL-adapter — de oude
-// QSerialPort/USB-route is verwijderd nu de definitieve HAT-versie in
-// aanbouw is, zie PROJECT_NOTES.md "Future plans -> HAT migration -> FLL").
+// FllLink.h — bit-bang serial link + fast-lock strategy for the VE2ZAZ
+// GPS Std FLL controller (on Wilfred's HAT: a PIC18F2220 running the
+// VE2ZAZ firmware, reached via GPIO instead of a USB-TTL adapter — the old
+// QSerialPort/USB route was removed now that the definitive HAT version is
+// under construction, see PROJECT_NOTES.md "Future plans -> HAT migration
+// -> FLL").
 //
-// Gebaseerd op VE2ZAZ's "GPS-Derived 10MHz Frequency Standard — USER MANUAL v1.1"
-// (GPS_Std_UserMan_v1.1.pdf), secties 4.3, 4.4.2, 4.4.3, 4.4.4, 4.4.5, 5 en 6.
+// Based on VE2ZAZ's "GPS-Derived 10MHz Frequency Standard — USER MANUAL v1.1"
+// (GPS_Std_UserMan_v1.1.pdf), sections 4.3, 4.4.2, 4.4.3, 4.4.4, 4.4.5, 5 and 6.
 //
-// Transport: 4800 8N1, via pigpio's bit-bang-seriëel (gpioWaveAddSerial voor
-// TX, gpioSerialReadOpen/gpioSerialRead voor RX, RX gepolld via een QTimer)
-// — dit is GEEN hardware-UART, dus QSerialPort is hier nooit toepasbaar.
-// Empirisch gevalideerd met het losse gpsdo_fll_gpio_test-programma vóór dit
-// hier kwam, inclusief de pigpio-valkuil dat de TX-GPIO EXPLICIET op
-// output-mode gezet moet worden (anders blijft de pin elektrisch input/
-// high-Z, ook al meldt pigpio verder geen fout). Root nodig (pigpio praat
-// rechtstreeks met /dev/gpiomem), deelt de proces-brede PigpioGuard met
-// Tsic506Driver/BiteLockDriver.
+// Transport: 4800 8N1, via pigpio's bit-bang serial (gpioWaveAddSerial for
+// TX, gpioSerialReadOpen/gpioSerialRead for RX, RX polled via a QTimer) —
+// this is NOT a hardware UART, so QSerialPort is never applicable here.
+// Empirically validated with the standalone gpsdo_fll_gpio_test program
+// before this came about, including the pigpio pitfall that the TX GPIO
+// must be EXPLICITLY set to output mode (otherwise the pin stays
+// electrically input/high-Z, even though pigpio reports no error). Root
+// needed (pigpio talks directly to /dev/gpiomem), shares the process-wide
+// PigpioGuard with Tsic506Driver/BiteLockDriver.
 //
-// Strategie in het kort (bronnen: zie .cpp):
-//  - Bij het openen wordt eerst afgewacht welke staat het apparaat al heeft
-//    (het start toch al vanzelf, zie sectie 4.3) — pas op basis van de EERSTE
-//    ontvangen statusregel wordt besloten:
-//      - nog niet gelockt (U/H/D): forceer M02 (Sample Summing) + kleine S
-//        (0x000A = 10 samples) zodat de eerste lock zo snel mogelijk komt.
-//      - al gelockt (L): niet verstoren met de acquisitiefase — meteen als
-//        bevestigd beschouwen en naar steady-state schakelen.
-//  - Vanuit de acquisitiefase: zodra de FLL een aantal opeenvolgende cycli
-//    achter elkaar "L" (Locked) rapporteert, schakel over naar M01 (Sample
-//    Voting) + grote S (0x0200 = 512 samples), de instelling die de
-//    handleiding zelf aanraadt voor de beste langetermijnnauwkeurigheid.
-//  - N/L/H/F (negate/lock-limit/holdover-limit/coarse-fine-threshold) worden
-//    NIET aangeraakt: de handleiding zegt expliciet dat dit per GPS/VCXO-
-//    combinatie empirisch afgesteld moet worden (sectie 4.4.4) — dat is iets
-//    om straks op de bank te doen met de echte hardware, niet iets om hier te
-//    verzinnen.
+// Strategy in short (sources: see .cpp):
+//  - On opening, we first wait to see what state the device is already in
+//    (it starts up on its own anyway, see section 4.3) — only based on the
+//    FIRST received status line do we decide:
+//      - not yet locked (U/H/D): force M02 (Sample Summing) + small S
+//        (0x000A = 10 samples) so the first lock comes as fast as possible.
+//      - already locked (L): don't disturb it with the acquisition phase —
+//        treat it as confirmed immediately and switch to steady state.
+//  - From the acquisition phase: once the FLL reports a number of
+//    consecutive "L" (Locked) cycles in a row, switch to M01 (Sample
+//    Voting) + large S (0x0200 = 512 samples), the setting the manual
+//    itself recommends for the best long-term accuracy.
+//  - N/L/H/F (negate/lock-limit/holdover-limit/coarse-fine threshold) are
+//    NOT touched: the manual explicitly states this needs to be tuned
+//    empirically per GPS/VCXO combination (section 4.4.4) — that's
+//    something to do on the bench with the real hardware later, not
+//    something to make up here.
 //
 #include <QObject>
 #include <QByteArray>
@@ -43,18 +44,18 @@
 #include <QList>
 #include <QTimer>
 
-// Eén geparste FLL-statusregel (handleiding sectie 5.1).
-// Voorbeeld ruwe string: L | U | 01FF6 | + | F | 67FC | 0120 | FFFD | 007D | 03
+// One parsed FLL status line (manual section 5.1).
+// Example raw string: L | U | 01FF6 | + | F | 67FC | 0120 | FFFD | 007D | 03
 struct FllStatus {
     QChar   state;              // L=Locked, U=Unlocked, H=Holdover, D=Disabled
-    QChar   alarmLatch;         // U/B/T/H/.  (latched sinds laatste 'A' commando)
-    quint16 dacValue = 0;       // 0x0000-0x3FFF, VCXO-afstemspanning
+    QChar   alarmLatch;         // U/B/T/H/.  (latched since the last 'A' command)
+    quint16 dacValue = 0;       // 0x0000-0x3FFF, VCXO tuning voltage
     QChar   freqAdjSign;        // +/-/=/.
-    QChar   freqAdjSize;        // C=coarse (stap 16), F=fine (stap 1), .
-    quint16 freqReadout = 0;    // nominaal 0x6800 (=160.000.000 pulsen/16s)
-    quint16 sampleCounter = 0;  // huidige teller binnen de averaging-cyclus
-    qint16  accumFreqDiff = 0;  // two's complement, betekenis hangt af van M01/M02
-    quint16 timestamp = 0;      // vrij lopende 16-bit teller, +1 per 16s
+    QChar   freqAdjSize;        // C=coarse (step 16), F=fine (step 1), .
+    quint16 freqReadout = 0;    // nominal 0x6800 (=160,000,000 pulses/16s)
+    quint16 sampleCounter = 0;  // current counter within the averaging cycle
+    qint16  accumFreqDiff = 0;  // two's complement, meaning depends on M01/M02
+    quint16 timestamp = 0;      // free-running 16-bit counter, +1 per 16s
     quint16 holdoverCounter = 0;
     bool    valid = false;
 };
@@ -64,37 +65,37 @@ class FllLink : public QObject {
 public:
     explicit FllLink(QObject *parent = nullptr);
 
-    // Opent de bit-bang-seriële link naar de PIC18F2220 (VE2ZAZ-firmware) op
-    // Wilfreds HAT. txGpio/rxGpio zijn BCM-GPIO-nummers (huidige bedrading:
-    // TX=5 (Pi -> PIC-RX), RX=6 (PIC-TX -> Pi) — zie de toelichting
-    // bovenaan dit bestand).
+    // Opens the bit-bang serial link to the PIC18F2220 (VE2ZAZ firmware) on
+    // Wilfred's HAT. txGpio/rxGpio are BCM GPIO numbers (current wiring:
+    // TX=5 (Pi -> PIC RX), RX=6 (PIC TX -> Pi) — see the explanation at the
+    // top of this file).
     bool open(int txGpio, int rxGpio);
     void close();
 
     enum class Phase { Acquisition, SteadyState };
     Phase phase() const { return m_phase; }
 
-    // Publiek gemaakt (18-08-2026) voor GpsdoModel::clearFllAlarm(): stuurt
-    // een los VE2ZAZ-commando (bv. "A" om de alarm-latch te wissen). Was al
-    // intern in gebruik door beginAcquisitionPhase() ("E"/"A"); dit is de
-    // eerste keer dat iets buiten FllLink zelf een commando stuurt.
+    // Made public (18-08-2026) for GpsdoModel::clearFllAlarm(): sends a
+    // standalone VE2ZAZ command (e.g. "A" to clear the alarm latch). Was
+    // already used internally by beginAcquisitionPhase() ("E"/"A"); this is
+    // the first time something outside FllLink itself sends a command.
     void sendCommand(const QString &cmd);
 
 signals:
     void statusUpdated(const FllStatus &status);
-    void lockAcquired();   // vuurt precies één keer: de EERSTE bevestigde lock
-    void lockLost();       // vuurt als een eerder bevestigde lock wegvalt
+    void lockAcquired();   // fires exactly once: the FIRST confirmed lock
+    void lockLost();       // fires if a previously confirmed lock drops
 
-    // Diagnostisch: vuurt voor ELKE volledige regel die binnenkomt, nog vóór
-    // het parsen — dus ook voor menu-/versietekst en de parameterstring
-    // (sectie 5.2). Toegevoegd na een debug-sessie waarin er geen zichtbaar
-    // onderscheid was tussen "er komt niets binnen" (bekabeling/baudrate) en
-    // "er komt iets binnen maar het parseert niet" (verkeerd formaat) — met
-    // dit signaal is dat in de CLI/logs meteen te zien.
+    // Diagnostic: fires for EVERY full line that comes in, before parsing —
+    // so also for menu/version text and the parameter string (section
+    // 5.2). Added after a debug session where there was no visible
+    // distinction between "nothing is coming in" (wiring/baud rate) and
+    // "something is coming in but it doesn't parse" (wrong format) — with
+    // this signal that's immediately visible in the CLI/logs.
     void rawLineReceived(const QByteArray &line);
 
-    // Vuurt wanneer een regel NIET als de 10-velden-statusstring te parsen
-    // is (verkeerd aantal velden, of een veld dat geen geldige hex-waarde is).
+    // Fires when a line can NOT be parsed as the 10-field status string
+    // (wrong number of fields, or a field that isn't a valid hex value).
     void parseError(const QByteArray &line, const QString &reason);
 
 private slots:
@@ -111,7 +112,7 @@ private:
 
     QByteArray m_rxBuffer;
 
-    // --- GPIO-bit-bang-transport ------------------------------------------
+    // --- GPIO bit-bang transport ------------------------------------------
     int    m_txGpio = -1;
     int    m_rxGpio = -1;
     bool   m_pigpioReady = false;
@@ -120,14 +121,14 @@ private:
     Phase m_phase = Phase::Acquisition;
     int   m_consecutiveLocked = 0;
     bool  m_haveAcquiredLock = false;
-    bool  m_haveSeenFirstStatus = false; // bepaalt of open() de acquisitiefase start
+    bool  m_haveSeenFirstStatus = false; // determines whether open() starts the acquisition phase
 
-    // --- Instellingen die de acquisitiesnelheid bepalen -----------------------
-    // S = averaging cycle size (aantal 16s-samples per DAC-update).
+    // --- Settings that determine acquisition speed -----------------------------
+    // S = averaging cycle size (number of 16s samples per DAC update).
     // M = averaging mode (01=Voting, 02=Summing).
-    static constexpr const char *kAcquisitionMode  = "M02";   // Summing: sneller lock bij kleine S (4.4.3.1)
-    static constexpr const char *kAcquisitionCycle = "S000A"; // 10 samples = 160s/cyclus (handleiding's eigen aanbeveling, 4.4.5)
-    static constexpr const char *kSteadyStateMode  = "M01";   // Voting: beste nauwkeurigheid bij grote S (4.4.3.2)
-    static constexpr const char *kSteadyStateCycle = "S0200"; // 512 samples (handleiding's eigen voorbeeldwaarde, 4.4.5)
-    static constexpr int kLockConfirmCycles = 5;               // pas vertrouwen na 5 opeenvolgende "L"-cycli (~80s in acquisitiefase)
+    static constexpr const char *kAcquisitionMode  = "M02";   // Summing: faster lock with small S (4.4.3.1)
+    static constexpr const char *kAcquisitionCycle = "S000A"; // 10 samples = 160s/cycle (the manual's own recommendation, 4.4.5)
+    static constexpr const char *kSteadyStateMode  = "M01";   // Voting: best accuracy with large S (4.4.3.2)
+    static constexpr const char *kSteadyStateCycle = "S0200"; // 512 samples (the manual's own example value, 4.4.5)
+    static constexpr int kLockConfirmCycles = 5;               // only trust it after 5 consecutive "L" cycles (~80s in the acquisition phase)
 };

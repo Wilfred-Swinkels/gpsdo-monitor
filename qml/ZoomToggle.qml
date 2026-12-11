@@ -1,8 +1,8 @@
 import QtQuick 2.15
 
-// ZoomToggle.qml — herbruikbare rij pil-knoppen voor tijdvenster-keuze
-// (".tz-opt" in de HTML-mockup — daar ook gebruikt voor de UTC/CEST-
-// schakelaar op de analoge chronometer-pagina).
+// ZoomToggle.qml — reusable row of pill buttons for time-window selection
+// (".tz-opt" in the HTML mockup — also used there for the UTC/CEST toggle
+// on the analog chronometer page).
 
 Row {
     id: root

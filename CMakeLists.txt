@@ -7,10 +7,9 @@ set(CMAKE_AUTOMOC ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Core SerialPort Quick)
 
-# Kernlogica (FllLink + Mcp3426Adc + GpsLink + Tsic506Driver + BiteLockDriver
-# + de gedeelde PigpioGuard), los van elke UI — kan straks zowel door het
-# CLI-smoke-test-programma hieronder als door de echte QML-app gebruikt
-# worden.
+# Core logic (FllLink + Mcp3426Adc + GpsLink + Tsic506Driver + BiteLockDriver
+# + the shared PigpioGuard), independent of any UI — can be used by both the
+# CLI smoke-test program below and the real QML app.
 add_library(gpsdo_core STATIC
     src/FllLink.h
     src/FllLink.cpp
@@ -28,23 +27,24 @@ add_library(gpsdo_core STATIC
 target_link_libraries(gpsdo_core PUBLIC Qt6::Core Qt6::SerialPort pigpio pthread)
 target_include_directories(gpsdo_core PUBLIC src)
 
-# Klein CLI-programma zonder UI, om FllLink/Mcp3426Adc/GpsLink/Tsic506Driver/
-# BiteLockDriver tegen echte hardware te verifiëren vóór de QML-app er staat.
-# Zie README.md voor gebruik.
+# Small headless CLI program to verify FllLink/Mcp3426Adc/GpsLink/
+# Tsic506Driver/BiteLockDriver against real hardware before the QML app is
+# in place. See README.md for usage.
 add_executable(gpsdo_test_cli src/main_test_cli.cpp)
 target_link_libraries(gpsdo_test_cli PRIVATE gpsdo_core)
 
-# Losstaand hardware-testprogramma voor de GEPLANDE FLL-software-seriële link
-# op GPIO5/6 (zie PROJECT_NOTES.md "Future plans") — rechtstreeks tegen
-# pigpio, geen Qt/gpsdo_core nodig. Niet bedoeld om permanent te blijven.
+# Standalone hardware test program for the PLANNED FLL software-serial link
+# on GPIO5/6 (see PROJECT_NOTES.md "Future plans") — directly against
+# pigpio, no Qt/gpsdo_core needed. Not meant to stay around permanently.
 add_executable(gpsdo_fll_gpio_test src/main_fll_gpio_test.cpp)
 target_link_libraries(gpsdo_fll_gpio_test PRIVATE pigpio pthread)
 
-# De echte QML-app. QML wordt bewust rechtstreeks van schijf geladen
-# (QUrl::fromLocalFile in app/main.cpp) i.p.v. via het Qt Resource System —
-# zie app/main.cpp voor de motivatie. QML_DIR geeft main.cpp het absolute
-# pad naar de qml/-map in de broncode, zodat dat nooit hard hoeft te worden
-# gecodeerd en gewoon meebeweegt als de repo ergens anders geclonet wordt.
+# The real QML app. QML is deliberately loaded directly from disk
+# (QUrl::fromLocalFile in app/main.cpp) instead of via the Qt Resource
+# System — see app/main.cpp for the rationale. QML_DIR gives main.cpp the
+# absolute path to the qml/ directory in the source tree, so it never needs
+# to be hardcoded and just follows along if the repo is cloned somewhere
+# else.
 add_executable(gpsdo_app
     app/main.cpp
     app/GpsdoModel.h

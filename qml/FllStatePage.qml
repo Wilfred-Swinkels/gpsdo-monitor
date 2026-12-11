@@ -1,8 +1,8 @@
 import QtQuick 2.15
 
-// FllStatePage.qml — pagina 3: de vier status-tiles (Locked/Unlocked/
-// Holdover/Disabled, met de huidige staat gemarkeerd), een 2x3-grid met de
-// gedetailleerde FLL-velden, en de ruwe VE2ZAZ-statusregel onderaan.
+// FllStatePage.qml — page 3: the four status tiles (Locked/Unlocked/
+// Holdover/Disabled, with the current state highlighted), a 2x3 grid with
+// the detailed FLL fields, and the raw VE2ZAZ status line at the bottom.
 
 Item {
     id: page
@@ -38,7 +38,7 @@ Item {
                 text: "FLL state — VE2ZAZ"
             }
 
-            // --- 4 status-tiles ---------------------------------------------
+            // --- 4 status tiles ---------------------------------------------
             Row {
                 id: statusRow
                 width: parent.width
@@ -86,28 +86,28 @@ Item {
                 }
             }
 
-            // --- 2x3 osc-grid ------------------------------------------------
+            // --- 2x3 osc grid ------------------------------------------------
             Item {
                 id: oscGrid
                 width: parent.width
-                // 24*uiScale = PageTitle's vaste hoogte (zie PageTitle.qml) —
-                // rechtstreeks als constante gebruikt i.p.v. een verborgen
-                // tweede PageTitle-instantie erbij te zetten.
+                // 24*uiScale = PageTitle's fixed height (see PageTitle.qml) —
+                // used directly as a constant instead of adding a hidden
+                // second PageTitle instance just for this.
                 //
-                // Bugfix (18-08-2026, gemeld door Wilfred: "geen ruimte
-                // tussen dat paneltje en de bovenliggende panels"): de
-                // Column hierboven heeft 4 kinderen (PageTitle/statusRow/
-                // oscGrid/rawStrip) dus 3 tussenruimtes, maar hier stond
-                // "4 *" i.p.v. "3 *" — oscGrid werd daardoor 1 spacing te
-                // kort berekend. Los daarvan werd tileHeight hieronder met
-                // maar 1× tileSpacing i.p.v. 2× berekend voor 3 tegel-rijen
-                // (2 tussenruimtes nodig) — de derde rij (HOLDOVER-
-                // TELLER/ALARM LATCH) werd daardoor te hoog en liep buiten
-                // oscGrid's eigen ondergrens uit (Item clipt niet
-                // standaard), recht de Column-tussenruimte in die daarna
-                // voor rawStrip bedoeld was. Vandaar dat de ruwe-statusregel
-                // "te hoog"/zonder ruimte tegen de tegels erboven leek te
-                // staan. Beide nu gecorrigeerd.
+                // Bugfix (2026-08-18, reported by Wilfred: "no space
+                // between that little panel and the panels above it"): the
+                // Column above has 4 children (PageTitle/statusRow/
+                // oscGrid/rawStrip) so 3 gaps, but this said
+                // "4 *" instead of "3 *" — oscGrid was therefore calculated
+                // one spacing too short. Separately, tileHeight below was
+                // calculated with only 1× tileSpacing instead of 2× for 3 tile
+                // rows (2 gaps needed) — the third row (HOLDOVER
+                // COUNTER/ALARM LATCH) ended up too tall and overran
+                // oscGrid's own bottom edge (Item doesn't clip by
+                // default), straight into the Column gap that was meant
+                // afterward for rawStrip. That's why the raw status line
+                // appeared "too high"/with no space against the tiles above it.
+                // Both are now fixed.
                 height: parent.height - 24 * page.uiScale - statusRow.height - rawStrip.height - 3 * (10 * page.uiScale)
 
                 property real tileSpacing: 10 * page.uiScale
@@ -119,21 +119,21 @@ Item {
                     width: oscGrid.tileWidth; height: oscGrid.tileHeight
                     uiScale: page.uiScale; colTile: page.colTile; colBorder: page.colBorder
                     colInkDim: page.colInkDim; colIce: page.colIce
-                    label: "DAC WAARDE"; value: gpsdoModel.dacHex
+                    label: "DAC VALUE"; value: gpsdoModel.dacHex
                 }
                 DataTile {
                     x: oscGrid.tileWidth + oscGrid.tileSpacing; y: 0
                     width: oscGrid.tileWidth; height: oscGrid.tileHeight
                     uiScale: page.uiScale; colTile: page.colTile; colBorder: page.colBorder
                     colInkDim: page.colInkDim; colIce: page.colIce
-                    label: "FREQ. UITLEZING"; value: gpsdoModel.freqReadoutHex
+                    label: "FREQ. READOUT"; value: gpsdoModel.freqReadoutHex
                 }
                 DataTile {
                     x: 0; y: oscGrid.tileHeight + oscGrid.tileSpacing
                     width: oscGrid.tileWidth; height: oscGrid.tileHeight
                     uiScale: page.uiScale; colTile: page.colTile; colBorder: page.colBorder
                     colInkDim: page.colInkDim; colIce: page.colIce
-                    label: "SAMPLE-TELLER"; value: gpsdoModel.sampleCounterHex
+                    label: "SAMPLE COUNTER"; value: gpsdoModel.sampleCounterHex
                 }
                 DataTile {
                     x: oscGrid.tileWidth + oscGrid.tileSpacing; y: oscGrid.tileHeight + oscGrid.tileSpacing
@@ -147,29 +147,29 @@ Item {
                     width: oscGrid.tileWidth; height: oscGrid.tileHeight
                     uiScale: page.uiScale; colTile: page.colTile; colBorder: page.colBorder
                     colInkDim: page.colInkDim; colIce: page.colIce
-                    label: "HOLDOVER-TELLER"; value: gpsdoModel.holdoverHex
+                    label: "HOLDOVER COUNTER"; value: gpsdoModel.holdoverHex
                 }
-                // Tikbaar gemaakt (18-08-2026, op verzoek van Wilfred): een
-                // tik stuurt "A" naar de VE2ZAZ (GpsdoModel::clearFllAlarm())
-                // om de alarm-latch te wissen — puur de weergave-vlag, geen
-                // effect op DAC/regellus (bevestigd tegen de handleiding, zie
-                // projectbrief "DAC-railing / C-field-bereik"). De ijsblauwe
-                // rand + druk-highlight/flash op DataTile.qml maken zichtbaar
-                // dat dit een knop is, i.t.t. de andere (read-only) tegels
-                // hierboven. De waarde zelf ("Geen alarm") komt pas terug met
-                // de eerstvolgende 16s-statusregel, dus niet meteen na de tik.
+                // Made tappable (2026-08-18, at Wilfred's request): a
+                // tap sends "A" to the VE2ZAZ (GpsdoModel::clearFllAlarm())
+                // to clear the alarm latch — purely the display flag, no
+                // effect on the DAC/control loop (confirmed against the manual, see
+                // project brief "DAC railing / C-field range"). The ice-blue
+                // border + press-highlight/flash on DataTile.qml make it visible
+                // that this is a button, unlike the other (read-only) tiles
+                // above. The value itself ("No alarm") only comes back with
+                // the next 16s status line, so not immediately after the tap.
                 DataTile {
                     x: oscGrid.tileWidth + oscGrid.tileSpacing; y: 2 * (oscGrid.tileHeight + oscGrid.tileSpacing)
                     width: oscGrid.tileWidth; height: oscGrid.tileHeight
                     uiScale: page.uiScale; colTile: page.colTile; colBorder: page.colBorder
                     colInkDim: page.colInkDim; colIce: page.colIce
-                    label: "ALARM LATCH (TIK=WISSEN)"; value: gpsdoModel.alarmText
+                    label: "ALARM LATCH (TAP=CLEAR)"; value: gpsdoModel.alarmText
                     tappable: true
                     onTapped: gpsdoModel.clearFllAlarm()
                 }
             }
 
-            // --- ruwe statusregel --------------------------------------------
+            // --- raw status line --------------------------------------------
             Rectangle {
                 id: rawStrip
                 width: parent.width

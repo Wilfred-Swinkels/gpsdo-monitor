@@ -1,29 +1,29 @@
 // main_test_cli.cpp
 //
-// Klein smoke-test-programma zonder UI: opent FllLink, GpsLink, Mcp3426Adc
-// en/of Tsic506Driver en print alles wat binnenkomt naar stdout. Bedoeld om
-// de seriële links, de I2C-ADC en de ZACwire-temperatuursensor te
-// verifiëren zodra de hardware fysiek aangesloten is — ruim vóór de echte
-// QML-app er staat.
+// Small headless smoke-test program: opens FllLink, GpsLink, Mcp3426Adc
+// and/or Tsic506Driver and prints everything that comes in to stdout.
+// Meant to verify the serial links, the I2C ADC, and the ZACwire
+// temperature sensor once the hardware is physically connected — well
+// before the real QML app is in place.
 //
-// Gebruik:
+// Usage:
 //   gpsdo_test_cli --fll-gpio-tx 5 --fll-gpio-rx 6
 //   gpsdo_test_cli --gps /dev/ttyUSB1
 //   gpsdo_test_cli --adc /dev/i2c-1 [--adc-addr 0x68]
-//   gpsdo_test_cli --tsic 17       (BCM-GPIO-nummer, niet de pinheader-positie —
-//                                    17 is Wilfreds gekozen pin voor de TSic 506F,
-//                                    zie Tsic506Driver.h)
-//   gpsdo_test_cli --bite 27      (BCM-GPIO-nummer van het BITE-lock-detect-
-//                                    signaal, Wilfreds besloten pin: 27, zie
-//                                    BiteLockDriver.h — NOG NIET hardware-getest)
+//   gpsdo_test_cli --tsic 17       (BCM GPIO number, not the pin-header position —
+//                                    17 is Wilfred's chosen pin for the TSic 506F,
+//                                    see Tsic506Driver.h)
+//   gpsdo_test_cli --bite 27      (BCM GPIO number of the BITE lock-detect
+//                                    signal, Wilfred's decided pin: 27, see
+//                                    BiteLockDriver.h — NOT YET hardware-tested)
 //   gpsdo_test_cli --fll-gpio-tx 5 --fll-gpio-rx 6 --gps /dev/ttyUSB1
 //
-// --tsic/--bite vereisen root (pigpio praat rechtstreeks met /dev/gpiomem), dus:
+// --tsic/--bite require root (pigpio talks directly to /dev/gpiomem), so:
 //   sudo ./build/gpsdo_test_cli --tsic 17 --bite 27
 //
-// De MCP3426 (--adc) hangt aan de standaard I2C1-bus van de Pi (GPIO2=SDA/
-// GPIO3=SCL, /dev/i2c-1) — geen apart GPIO-nummer nodig, dat ligt al vast
-// aan het device-pad.
+// The MCP3426 (--adc) sits on the Pi's standard I2C1 bus (GPIO2=SDA/
+// GPIO3=SCL, /dev/i2c-1) — no separate GPIO number needed, that's already
+// fixed by the device path.
 
 #include <QCoreApplication>
 #include <QCommandLineParser>
@@ -44,19 +44,19 @@ int main(int argc, char *argv[]) {
     QCoreApplication app(argc, argv);
 
     QCommandLineParser parser;
-    parser.setApplicationDescription("GPSDO monitor - smoke test CLI (geen UI)");
+    parser.setApplicationDescription("GPSDO monitor - smoke test CLI (no UI)");
     parser.addHelpOption();
 
-    QCommandLineOption fllTxOpt("fll-gpio-tx", "BCM-GPIO Pi-TX naar de PIC18F2220 (VE2ZAZ-firmware), bit-bang via pigpio (huidige bedrading: 5)", "gpio");
-    QCommandLineOption fllRxOpt("fll-gpio-rx", "BCM-GPIO Pi-RX vanaf de PIC18F2220 (huidige bedrading: 6)", "gpio");
-    QCommandLineOption gpsOpt("gps", "Seriele poort naar de u-blox NEO-M8P (bv. /dev/serial0)", "device");
+    QCommandLineOption fllTxOpt("fll-gpio-tx", "BCM GPIO Pi TX to the PIC18F2220 (VE2ZAZ firmware), bit-bang via pigpio (current wiring: 5)", "gpio");
+    QCommandLineOption fllRxOpt("fll-gpio-rx", "BCM GPIO Pi RX from the PIC18F2220 (current wiring: 6)", "gpio");
+    QCommandLineOption gpsOpt("gps", "Serial port to the u-blox NEO-M8P (e.g. /dev/serial0)", "device");
     QCommandLineOption disableTimeModeOpt("disable-time-mode",
-        "Stuur eenmalig CFG-TMODE3 timeMode=Disabled naar de module (stopt een lopende Survey-In "
-        "op de module zelf, i.t.t. alleen de app afsluiten) en sluit daarna af.");
-    QCommandLineOption adcOpt("adc", "I2C-device voor de MCP3426 (bv. /dev/i2c-1)", "device");
-    QCommandLineOption adcAddrOpt("adc-addr", "I2C-adres van de MCP3426 in hex (default 0x68 = suffix A0)", "addr", "0x68");
-    QCommandLineOption tsicOpt("tsic", "BCM-GPIO-nummer van de TSic 506F ZACwire-signaalpin (Wilfreds gekozen pin: 17)", "gpio", "17");
-    QCommandLineOption biteOpt("bite", "BCM-GPIO-nummer van het BITE-lock-detect-signaal (Wilfreds besloten pin: 27)", "gpio", "27");
+        "Send a one-shot CFG-TMODE3 timeMode=Disabled to the module (stops a running Survey-In "
+        "on the module itself, as opposed to just closing the app) and then exit.");
+    QCommandLineOption adcOpt("adc", "I2C device for the MCP3426 (e.g. /dev/i2c-1)", "device");
+    QCommandLineOption adcAddrOpt("adc-addr", "I2C address of the MCP3426 in hex (default 0x68 = suffix A0)", "addr", "0x68");
+    QCommandLineOption tsicOpt("tsic", "BCM GPIO number of the TSic 506F ZACwire signal pin (Wilfred's chosen pin: 17)", "gpio", "17");
+    QCommandLineOption biteOpt("bite", "BCM GPIO number of the BITE lock-detect signal (Wilfred's decided pin: 27)", "gpio", "27");
     parser.addOption(fllTxOpt);
     parser.addOption(fllRxOpt);
     parser.addOption(gpsOpt);
@@ -69,7 +69,7 @@ int main(int argc, char *argv[]) {
 
     const bool fllRequested = parser.isSet(fllTxOpt) || parser.isSet(fllRxOpt);
     if (!fllRequested && !parser.isSet(gpsOpt) && !parser.isSet(adcOpt) && !parser.isSet(tsicOpt) && !parser.isSet(biteOpt)) {
-        QTextStream(stderr) << "Geef minstens --fll-gpio-tx+--fll-gpio-rx, --gps, --adc, --tsic of --bite op. Zie --help.\n";
+        QTextStream(stderr) << "Specify at least --fll-gpio-tx+--fll-gpio-rx, --gps, --adc, --tsic, or --bite. See --help.\n";
         return 1;
     }
 
@@ -79,7 +79,7 @@ int main(int argc, char *argv[]) {
         const int fllTxGpio = parser.value(fllTxOpt).toInt(&txOk);
         const int fllRxGpio = parser.value(fllRxOpt).toInt(&rxOk);
         if (!txOk || !rxOk) {
-            QTextStream(stderr) << "Geef zowel --fll-gpio-tx als --fll-gpio-rx op (geldige GPIO-nummers).\n";
+            QTextStream(stderr) << "Specify both --fll-gpio-tx and --fll-gpio-rx (valid GPIO numbers).\n";
             return 1;
         }
         QObject::connect(&fllLink, &FllLink::statusUpdated, [](const FllStatus &s) {
@@ -96,11 +96,11 @@ int main(int argc, char *argv[]) {
             qInfo().noquote() << "FLL raw:" << line;
         });
         QObject::connect(&fllLink, &FllLink::parseError, [](const QByteArray &line, const QString &reason) {
-            qWarning().noquote() << QStringLiteral("FLL parse-fout (%1): %2").arg(reason, QString::fromLatin1(line));
+            qWarning().noquote() << QStringLiteral("FLL parse error (%1): %2").arg(reason, QString::fromLatin1(line));
         });
 
         if (!fllLink.open(fllTxGpio, fllRxGpio)) {
-            QTextStream(stderr) << "Kon FLL GPIO-link niet openen.\n";
+            QTextStream(stderr) << "Could not open FLL GPIO link.\n";
             return 1;
         }
     }
@@ -120,7 +120,7 @@ int main(int argc, char *argv[]) {
             for (const auto &s : sats)
                 if (s.usedInFix)
                     ++used;
-            qInfo().noquote() << QStringLiteral("GPS sats: %1 zichtbaar, %2 gebruikt in fix")
+            qInfo().noquote() << QStringLiteral("GPS sats: %1 visible, %2 used in fix")
                                       .arg(sats.size())
                                       .arg(used);
             for (const auto &s : sats) {
@@ -139,22 +139,22 @@ int main(int argc, char *argv[]) {
         });
         QObject::connect(&gpsLink, &GpsLink::surveyInUpdated, [](const SurveyInStatus &s) {
             const double accM = std::sqrt(static_cast<double>(s.meanVarMm2)) / 1000.0;
-            qInfo().noquote() << QStringLiteral("GPS survey-in: duur=%1s metingen=%2 geldig=%3 actief=%4 nauwkeurigheid=%5m")
+            qInfo().noquote() << QStringLiteral("GPS survey-in: duration=%1s observations=%2 valid=%3 active=%4 accuracy=%5m")
                                       .arg(s.durationSec).arg(s.observations).arg(s.valid).arg(s.active)
                                       .arg(accM, 0, 'f', 3);
         });
         QObject::connect(&gpsLink, &GpsLink::errorOccurred, [](const QString &msg) {
-            qWarning().noquote() << "GPS-fout:" << msg;
+            qWarning().noquote() << "GPS error:" << msg;
         });
 
         if (!gpsLink.open(parser.value(gpsOpt))) {
-            QTextStream(stderr) << "Kon GPS-seriele poort niet openen.\n";
+            QTextStream(stderr) << "Could not open GPS serial port.\n";
             return 1;
         }
 
         if (parser.isSet(disableTimeModeOpt)) {
             gpsLink.disableTimeMode();
-            QTextStream(stderr) << "CFG-TMODE3 timeMode=Disabled verstuurd.\n";
+            QTextStream(stderr) << "CFG-TMODE3 timeMode=Disabled sent.\n";
             QTimer::singleShot(1000, &app, &QCoreApplication::quit);
         }
     }
@@ -173,16 +173,16 @@ int main(int argc, char *argv[]) {
                                       .arg(raw);
         });
         QObject::connect(&adc, &Mcp3426Adc::errorOccurred, [](const QString &msg) {
-            qWarning().noquote() << "ADC-fout:" << msg;
+            qWarning().noquote() << "ADC error:" << msg;
         });
 
-        // R1=33kΩ/R2=5,6kΩ-deler, besloten 17-08-2026 (zie de projectbrief-
-        // sectie "Spanningsdelers — dimensionering"), PCB + bekabeling
-        // klaar 18-08-2026. dividerRatio = (R1+R2)/R2 — nog de THEORETISCHE
-        // waarde, NOG NIET empirisch gekalibreerd tegen de echte gebouwde
-        // PCB met een multimeter op de echte J1-pinnen 5 (lamp) en 9 (xtal)
-        // — zie Mcp3426Adc.h ("empirisch bepalen, niet gokken"). Pas aan
-        // zodra dat gebeurd is.
+        // R1=33kΩ/R2=5.6kΩ divider, decided 17-08-2026 (see the project
+        // brief section "Voltage dividers — sizing"), PCB + wiring ready
+        // 18-08-2026. dividerRatio = (R1+R2)/R2 — still the THEORETICAL
+        // value, NOT YET empirically calibrated against the actually
+        // built PCB with a multimeter on the real J1 pins 5 (lamp) and 9
+        // (xtal) — see Mcp3426Adc.h ("determine empirically, don't
+        // guess"). Adjust once that's been done.
         const double dividerRatio = (33.0 + 5.6) / 5.6;
 
         Mcp3426Adc::ChannelConfig ch1;
@@ -203,7 +203,7 @@ int main(int argc, char *argv[]) {
         bool ok = false;
         const int gpio = parser.value(tsicOpt).toInt(&ok);
         if (!ok) {
-            QTextStream(stderr) << "Ongeldig --tsic GPIO-nummer.\n";
+            QTextStream(stderr) << "Invalid --tsic GPIO number.\n";
             return 1;
         }
 
@@ -213,20 +213,21 @@ int main(int argc, char *argv[]) {
                                       .arg(raw);
         });
         QObject::connect(&tsic, &Tsic506Driver::errorOccurred, [](const QString &msg) {
-            qWarning().noquote() << "TSic506-fout:" << msg;
+            qWarning().noquote() << "TSic506 error:" << msg;
         });
-        // Diagnose (18-08-2026): rauwe Tstrobe + per-bit lage-fase-duren
-        // voor ELK gedecodeerd byte (geslaagd én mislukt), om de resterende
-        // ZACwire-decodeerfouten te kunnen onderzoeken — zie Tsic506Driver.h.
+        // Diagnostic (18-08-2026): raw Tstrobe + per-bit low-phase
+        // durations for EVERY decoded byte (both successful and failed),
+        // to be able to investigate the remaining ZACwire decode errors —
+        // see Tsic506Driver.h.
         QObject::connect(&tsic, &Tsic506Driver::byteDecoded,
                           [](quint32 strobeUs, QVector<quint32> bitDurationsUs, quint8 byteValue, bool parityOk) {
             QStringList durs;
             for (quint32 d : bitDurationsUs)
                 durs << QString::number(d);
-            qDebug().noquote() << QStringLiteral("TSic506-debug: Tstrobe=%1us byte=0b%2 pariteitOK=%3 duren=[%4]")
+            qDebug().noquote() << QStringLiteral("TSic506 debug: Tstrobe=%1us byte=0b%2 parityOK=%3 durations=[%4]")
                                        .arg(strobeUs)
                                        .arg(static_cast<int>(byteValue), 8, 2, QChar('0'))
-                                       .arg(parityOk ? "ja" : "NEE")
+                                       .arg(parityOk ? "yes" : "NO")
                                        .arg(durs.join(","));
         });
 
@@ -238,17 +239,17 @@ int main(int argc, char *argv[]) {
         bool ok = false;
         const int gpio = parser.value(biteOpt).toInt(&ok);
         if (!ok) {
-            QTextStream(stderr) << "Ongeldig --bite GPIO-nummer.\n";
+            QTextStream(stderr) << "Invalid --bite GPIO number.\n";
             return 1;
         }
 
         QObject::connect(&bite, &BiteLockDriver::lockChanged, [](bool locked) {
             qInfo().noquote() << QStringLiteral("BITE: %1 (%2)")
-                                      .arg(locked ? "LOCKED" : "UNLOCKED/opwarmen")
+                                      .arg(locked ? "LOCKED" : "UNLOCKED/warming up")
                                       .arg(locked ? "Atomic lock" : "Warm-up");
         });
         QObject::connect(&bite, &BiteLockDriver::errorOccurred, [](const QString &msg) {
-            qWarning().noquote() << "BiteLockDriver-fout:" << msg;
+            qWarning().noquote() << "BiteLockDriver error:" << msg;
         });
 
         bite.start(gpio);

@@ -1,10 +1,10 @@
 import QtQuick 2.15
 
-// LampAgingPage.qml — pagina 8: veroudering van de lampspanning (Rb-lamp),
-// lineaire auto-scaled TrendChart (i.p.v. logaritmisch zoals nauwkeurig-
-// heid), zoom in dagen. Los van de live/instant lampspanning op Overview:
-// dit is een apart lange-termijn-model, bedoeld om ~1 sample/uur te
-// verzamelen zodra de MCP3426-ADC bekabeld is (nu nog leeg).
+// LampAgingPage.qml — page 8: aging of the lamp voltage (Rb lamp),
+// linear auto-scaled TrendChart (as opposed to logarithmic like
+// accuracy), zoom in days. Separate from the live/instant lamp voltage
+// on Overview: this is a distinct long-term model, intended to collect
+// ~1 sample/hour once the MCP3426 ADC is wired up (still empty for now).
 
 Item {
     id: page
@@ -75,7 +75,7 @@ Item {
                 uiScale: page.uiScale
                 colIce: page.colIce
                 colGold: page.colGold
-                text: "Lampspanning — veroudering"
+                text: "Lamp voltage — aging"
             }
 
             Row {
@@ -90,7 +90,7 @@ Item {
                     valuePixelSize: 16
                     uiScale: page.uiScale; colTile: page.colTile; colBorder: page.colBorder
                     colInkDim: page.colInkDim; colIce: page.colIce
-                    label: "NU"; value: page.fmtV(page.latestValue())
+                    label: "NOW"; value: page.fmtV(page.latestValue())
                 }
                 DataTile {
                     width: (readoutRow.width - 2 * readoutRow.spacing) / 3
@@ -98,7 +98,7 @@ Item {
                     valuePixelSize: 16
                     uiScale: page.uiScale; colTile: page.colTile; colBorder: page.colBorder
                     colInkDim: page.colInkDim; colIce: page.colIce
-                    label: "GEM. IN VENSTER"; value: page.fmtV(page.avgInWindow(page.windowDays * 86400))
+                    label: "AVG IN WINDOW"; value: page.fmtV(page.avgInWindow(page.windowDays * 86400))
                 }
                 DataTile {
                     width: (readoutRow.width - 2 * readoutRow.spacing) / 3
@@ -106,7 +106,7 @@ Item {
                     valuePixelSize: 14
                     uiScale: page.uiScale; colTile: page.colTile; colBorder: page.colBorder
                     colInkDim: page.colInkDim; colIce: page.colIce
-                    label: "BEREIK"; value: page.rangeText(page.windowDays * 86400)
+                    label: "RANGE"; value: page.rangeText(page.windowDays * 86400)
                 }
             }
 
@@ -121,7 +121,7 @@ Item {
                     { label: "1d", value: 1 },
                     { label: "7d", value: 7 },
                     { label: "30d", value: 30 },
-                    { label: "Alles", value: 0 }
+                    { label: "All", value: 0 }
                 ]
                 selectedValue: page.windowDays
                 onSelected: (v) => page.windowDays = v
@@ -150,7 +150,7 @@ Item {
                 id: caption
                 width: parent.width
                 wrapMode: Text.WordWrap
-                text: "Los van de live lampspanning op Overview — dit is een apart lange-termijn-model (±1 sample/uur), bewust geïsoleerd van lock-search-jitter."
+                text: "Separate from the live lamp voltage on Overview — this is a distinct long-term model (±1 sample/hour), deliberately isolated from lock-search jitter."
                 color: page.colInkDim
                 font.pixelSize: 10 * page.uiScale
                 font.italic: true

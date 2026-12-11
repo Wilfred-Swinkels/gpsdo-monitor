@@ -1,116 +1,117 @@
 #pragma once
 //
-// Tsic506Driver.h — driver voor de IST AG TSic 506F digitale temperatuur-
-// sensor (TO92, pin1=GND pin2=Signaal pin3=VDD), uitgelezen via het
-// eigen ZACwire(R)-eendraads-protocol van de sensor op een enkele Pi-GPIO-
-// pin. Toegevoegd naast (niet i.p.v.) de MCP3426-ADC — die blijft gewoon
-// gepland voor de lamp-/xtal-spanning van de LPRO-101 zodra de PCB er is.
+// Tsic506Driver.h — driver for the IST AG TSic 506F digital temperature
+// sensor (TO92, pin1=GND pin2=Signal pin3=VDD), read via the sensor's own
+// single-wire ZACwire(R) protocol on a single Pi GPIO pin. Added alongside
+// (not instead of) the MCP3426 ADC — that one is still planned for the
+// LPRO-101's lamp/xtal voltage as soon as the PCB is ready.
 //
-// Aanleiding/doel (Wilfred, 16-08-2026): temperatuur meten in de buurt van
-// de Rb-fysicapakket, om eventuele Δf/f-drift te kunnen correleren met
-// omgevingstemperatuur.
+// Motivation/goal (Wilfred, 16-08-2026): measure temperature near the Rb
+// physics package, to be able to correlate possible Δf/f drift with
+// ambient temperature.
 //
-// GPIO-toewijzing (Wilfred, 16-08-2026): **BCM-GPIO 17** voor het ZACwire-
-// signaal van de TSic 506F. De MCP3426-ADC gaat op de standaard I2C1-bus
-// (BCM-GPIO 2 = SDA, BCM-GPIO 3 = SCL, `/dev/i2c-1`) — dat is de normale,
-// vaste I2C-pinnenpaar op de Pi-header en vereist geen aparte toewijzing in
-// deze code. Exacte plaatsing van de sensor t.o.v. de Rb-bron en of er een
-// pull-up nodig is op de signaaldraad zijn nog NIET bevestigd/empirisch
-// bepaald — zie de driver-brede caveat verderop in dit bestand.
+// GPIO assignment (Wilfred, 16-08-2026): **BCM GPIO 17** for the TSic 506F's
+// ZACwire signal. The MCP3426 ADC goes on the standard I2C1 bus (BCM GPIO
+// 2 = SDA, BCM GPIO 3 = SCL, `/dev/i2c-1`) — that's the normal, fixed I2C
+// pin pair on the Pi header and needs no separate assignment in this code.
+// Exact placement of the sensor relative to the Rb source, and whether a
+// pull-up is needed on the signal wire, are NOT yet confirmed/empirically
+// determined — see the driver-wide caveat further down in this file.
 //
-// ZACwire is GEEN I2C/SPI maar een eigen, zelfklokkend eendraads-protocol
-// (IST AG). Layout hieronder gecontroleerd tegen de officiële IST AG
-// ZACwire-appnote plus meerdere onafhankelijke open-source-implementaties
-// (met name grillbaer/python-tsic, een Raspberry Pi + pigpio-referentie-
-// implementatie voor precies deze sensorfamilie):
+// ZACwire is NOT I2C/SPI but IST AG's own, self-clocking single-wire
+// protocol. Layout below checked against the official IST AG ZACwire app
+// note plus several independent open-source implementations (notably
+// grillbaer/python-tsic, a Raspberry Pi + pigpio reference implementation
+// for exactly this sensor family):
 //
-//  Eén complete meting = 2 pakketten, elk: startbit + 8 databits +
-//  1 (even-)pariteitsbit, MSB eerst. Tussen pakketten (en na het tweede,
-//  tot de volgende meting) staat de lijn 1 bit-venster lang hoog ("stop").
-//  Voor 11-bit-sensors zoals de TSic 506:
-//    pakket 1 = de 3 hoogste bits van de 11-bit ruwe waarde (gepad met
-//               voorloopnullen tot een volledig byte)
-//    pakket 2 = de 8 laagste bits
-//    ruw (0..2047) = pakket1_byte * 256 + pakket2_byte
+//  One complete measurement = 2 packets, each: start bit + 8 data bits +
+//  1 (even) parity bit, MSB first. Between packets (and after the second,
+//  until the next measurement) the line stays high for 1 bit window
+//  ("stop"). For 11-bit sensors like the TSic 506:
+//    packet 1 = the 3 highest bits of the 11-bit raw value (padded with
+//               leading zeros to a full byte)
+//    packet 2 = the 8 lowest bits
+//    raw (0..2047) = packet1_byte * 256 + packet2_byte
 //
-//  Bit-encodering (zelfklokkend, geen vaste baudrate-aanname nodig): de
-//  LAGE fase van de STARTbit is de referentie ("Tstrobe") voor de rest van
-//  dát byte — elk volgend databit/pariteitsbit heeft ook een lage fase
-//  gevolgd door een hoge fase, en de DUUR van die lage fase t.o.v. Tstrobe
-//  bepaalt de bitwaarde: korter dan Tstrobe = 1, langer dan Tstrobe = 0.
-//  Nominale bitrate ~8kHz (~125µs/bit-venster) — vandaar dat dit NIET met
-//  gewone sysfs/libgpiod-polling betrouwbaar te decoderen is; dit gebruikt
-//  pigpio (DMA-based edge-timestamping, µs-resolutie) i.p.v. een QTimer-
-//  polling-lus zoals Mcp3426Adc.
+//  Bit encoding (self-clocking, no fixed baud-rate assumption needed): the
+//  LOW phase of the START bit is the reference ("Tstrobe") for the rest of
+//  THAT byte — every following data/parity bit also has a low phase
+//  followed by a high phase, and the DURATION of that low phase relative
+//  to Tstrobe determines the bit value: shorter than Tstrobe = 1, longer
+//  than Tstrobe = 0. Nominal bit rate ~8kHz (~125µs bit window) — which is
+//  why this can NOT be reliably decoded with plain sysfs/libgpiod polling;
+//  this uses pigpio (DMA-based edge timestamping, µs resolution) instead
+//  of a QTimer polling loop like Mcp3426Adc.
 //
-//  Temperatuuromzetting, SPECIFIEK voor de TSic 506F (11-bit, bereik
-//  -10°C..+60°C — bevestigd een ANDERE formule dan andere TSic-varianten
-//  zoals de 306/716 met hun eigen bereik/resolutie):
-//    T[°C] = (ruw / 2047.0) * 70.0 - 10.0
+//  Temperature conversion, SPECIFIC to the TSic 506F (11-bit, range
+//  -10°C..+60°C — confirmed to be a DIFFERENT formula than other TSic
+//  variants such as the 306/716 with their own range/resolution):
+//    T[°C] = (raw / 2047.0) * 70.0 - 10.0
 //
-//  Overige datasheet-specs (IST AG): nauwkeurigheid ±0.1K in +5..+45°C,
-//  ±0.2K over het volle bereik; resolutie 0.034K; sample rate 10Hz;
-//  voeding 3.0-5.5V, typ. 30µA @ 3.3V/25°C.
+//  Other datasheet specs (IST AG): accuracy ±0.1K across +5..+45°C,
+//  ±0.2K over the full range; resolution 0.034K; sample rate 10Hz;
+//  supply 3.0-5.5V, typ. 30µA @ 3.3V/25°C.
 //
-// Bit-decodering: duur-meting van de volledige lage fase (valflank tót
-// stijgflank) t.o.v. een Tstrobe-drempel — zie handleEdge()/
-// handleLowPulse() in de .cpp. Op 18-08-2026 kort geprobeerd te vervangen
-// door een "wacht na de valflank Tstrobe µs, bemonster dan het pinniveau"-
-// aanpak (naar analogie van een werkende BASCOM/ATmega-referentie die
-// Wilfred aandroeg) — dat bleek NIET compatibel met hoe pigpio's
-// `gpioSetAlertFuncEx()` callbacks aflevert (in batches, met tot ~1ms
-// latency t.o.v. de fysieke flank), en gaf op echte hardware juist MEER
-// corrupte frames. Teruggedraaid; zie de uitgebreide toelichting in de
-// .cpp bij handleEdge(). De duur-meting hieronder gebruikt alleen de
-// pigpio-`tick`-waarden (accurate DMA-sample-timestamps, ongevoelig voor
-// afleverlatency), en is daarom wél compatibel met `gpioSetAlertFuncEx()`.
+// Bit decoding: duration measurement of the full low phase (falling edge
+// to rising edge) against a Tstrobe threshold — see handleEdge()/
+// handleLowPulse() in the .cpp. On 18-08-2026, briefly tried replacing
+// this with a "wait Tstrobe µs after the falling edge, then sample the pin
+// level" approach (by analogy with a working BASCOM/ATmega reference
+// Wilfred brought up) — that turned out to be NOT compatible with how
+// pigpio's `gpioSetAlertFuncEx()` delivers callbacks (in batches, with up
+// to ~1ms latency relative to the physical edge), and actually produced
+// MORE corrupt frames on real hardware. Reverted; see the detailed
+// explanation in the .cpp at handleEdge(). The duration measurement below
+// only uses pigpio's `tick` values (accurate DMA sample timestamps,
+// insensitive to delivery latency), and is therefore compatible with
+// `gpioSetAlertFuncEx()`.
 //
-// **Drempel empirisch bevestigd (18-08-2026)** via het `byteDecoded()`-
-// diagnose-signaal (zie hieronder) op echte hardware: bij Tstrobe≈64µs
-// clusteren databit-lage-fase-duren heel strak op ~32µs ("1") en ~96µs
-// ("0") — dat is **0,5×Tstrobe en 1,5×Tstrobe**, NIET 1× en 2× zoals de
-// oorspronkelijke aanname. De oude drempel (1,5×Tstrobe = 96) lag daarmee
-// bovenop de "0"-cluster i.p.v. er veilig tussenin — een paar µs normale
-// meetjitter (95 i.p.v. 96, ruimschoots binnen de waargenomen spreiding)
-// duwde een "0"-bit dan zomaar over de drempel heen naar "1", wat precies
-// de intermitterende pariteits-/framing-fouten verklaart. **Gefixt:**
-// `kBitThresholdFactor` van 1,5 naar **1,0×Tstrobe** — exact het midden
-// tussen de twee clusters (32 en 96), dus ~30µs marge aan weerszijden
-// i.p.v. bijna 0. Consistent met de BASCOM-referentie: die wacht exact
-// Tstrobe µs en bemonstert dan — bij een "1"-bit (~32µs) is de lijn op dat
-// moment allang weer hoog, bij een "0"-bit (~96µs) nog steeds laag; dat IS
-// letterlijk een 1×Tstrobe-drempel.
+// **Threshold empirically confirmed (18-08-2026)** via the `byteDecoded()`
+// diagnostic signal (see below) on real hardware: with Tstrobe≈64µs, data-
+// bit low-phase durations cluster very tightly around ~32µs ("1") and
+// ~96µs ("0") — that's **0.5×Tstrobe and 1.5×Tstrobe**, NOT 1× and 2× as
+// originally assumed. The old threshold (1.5×Tstrobe = 96) sat right on
+// top of the "0" cluster instead of safely between the two — a few µs of
+// normal measurement jitter (95 instead of 96, well within the observed
+// spread) could then push a "0" bit right over the threshold into "1",
+// which exactly explains the intermittent parity/framing errors. **Fixed:**
+// `kBitThresholdFactor` from 1.5 to **1.0×Tstrobe** — exactly the midpoint
+// between the two clusters (32 and 96), giving ~30µs margin on either side
+// instead of almost none. Consistent with the BASCOM reference: it waits
+// exactly Tstrobe µs and then samples — for a "1" bit (~32µs) the line is
+// long back high by then, for a "0" bit (~96µs) it's still low; that IS
+// literally a 1×Tstrobe threshold.
 //
-// Nog OPEN, nog niet empirisch geverifieerd:
-//  - De polariteit van het pariteitsbit (even parity: aangenomen dat het
-//    totaal aantal 1-bits inclusief pariteitsbit even moet zijn) — de
-//    drempelfix hierboven loste de meeste pariteitsfouten al op, dus dit
-//    lijkt inmiddels ook impliciet bevestigd, maar nog niet expliciet
-//    tegen een edge case getest.
-//  - Of er een externe pull-up weerstand nodig is op de signaalpin — bleek
-//    bij een eerdere test geen merkbaar effect te hebben; blijkt nu
-//    waarschijnlijk niet nodig te zijn geweest, de drempel was de échte
-//    oorzaak. Kan alsnog blijven zitten (kan geen kwaad).
+// Still OPEN, not yet empirically verified:
+//  - The polarity of the parity bit (even parity: assumed that the total
+//    number of 1 bits including the parity bit must be even) — the
+//    threshold fix above already resolved most parity errors, so this now
+//    also seems implicitly confirmed, but hasn't been explicitly tested
+//    against an edge case.
+//  - Whether an external pull-up resistor is needed on the signal pin —
+//    an earlier test showed no noticeable effect; now appears to likely
+//    not have been needed, the threshold was the real cause. Can stay in
+//    place regardless (doesn't hurt).
 //
-// Vereist libpigpio (niet pigpiod-daemon — deze driver linkt rechtstreeks
-// tegen de library en praat zelf met /dev/gpiomem, dus gpioInitialise()
-// draait in-process). Dat vereist root-rechten, wat toch al zo is omdat
-// gpsdo_app als systemd-service met User=root draait (zie
-// systemd/gpsdo-monitor.service) — geen extra permissie-gedoe dus. Zorg
-// dat de pigpiod-daemon (als die ooit los geïnstalleerd wordt) NIET
-// tegelijk draait: die claimt dezelfde GPIO-hardware exclusief.
+// Requires libpigpio (not the pigpiod daemon — this driver links directly
+// against the library and talks to /dev/gpiomem itself, so gpioInitialise()
+// runs in-process). That requires root privileges, which is already the
+// case because gpsdo_app runs as a systemd service with User=root (see
+// systemd/gpsdo-monitor.service) — so no extra permission hassle. Make
+// sure the pigpiod daemon (if it's ever installed separately) is NOT
+// running at the same time: it claims the same GPIO hardware exclusively.
 //
-// pigpio-init/-terminate loopt sinds 18-08-2026 via de gedeelde
-// `PigpioGuard` (ref-geteld) i.p.v. hier rechtstreeks gpioInitialise()/
-// gpioTerminate() aan te roepen — nodig sinds `BiteLockDriver` er als
-// tweede pigpio-gebruiker in hetzelfde proces bij kwam, zie PigpioGuard.h.
+// pigpio init/terminate has, since 18-08-2026, gone through the shared
+// `PigpioGuard` (ref-counted) instead of calling gpioInitialise()/
+// gpioTerminate() directly here — needed since `BiteLockDriver` joined as
+// a second pigpio user in the same process, see PigpioGuard.h.
 //
-// Bronnen: IST AG ZACwire-interface-appnote (protocol-framing, bit-
-// encodering, timing), IST AG TSic-506-datasheet (omzetformule, bereik,
-// nauwkeurigheid, pinout, voeding), en de open-source referentie-
-// implementatie github.com/grillbaer/python-tsic (Raspberry Pi + pigpio,
-// zelfde sensorfamilie) plus aanvullende onafhankelijke implementaties ter
-// controle van de bit-encoderingsregel.
+// Sources: IST AG ZACwire interface app note (protocol framing, bit
+// encoding, timing), IST AG TSic 506 datasheet (conversion formula, range,
+// accuracy, pinout, supply), and the open-source reference implementation
+// github.com/grillbaer/python-tsic (Raspberry Pi + pigpio, same sensor
+// family) plus additional independent implementations to cross-check the
+// bit-encoding rule.
 
 #include <QObject>
 #include <QThread>
@@ -122,69 +123,69 @@ public:
     explicit Tsic506Driver(QObject *parent = nullptr);
     ~Tsic506Driver() override;
 
-    // gpioPin = BCM-GPIO-nummer (niet de fysieke pinheader-positie) waarop
-    // de TSic 506F's Signaal-pin (pin 2) is aangesloten. Wilfreds gekozen
-    // pin: **17** (zie doc-comment bovenaan dit bestand) — geen hardcoded
-    // default in deze klasse zelf, blijft een expliciete parameter net als
-    // Mcp3426Adc::start()'s device/adres-argumenten; zie
-    // gpsdo_test_cli --tsic <gpio> (default 17) voor losse hardware-
-    // verificatie vóór dit in de UI hangt.
+    // gpioPin = BCM GPIO number (not the physical pin-header position) that
+    // the TSic 506F's Signal pin (pin 2) is connected to. Wilfred's chosen
+    // pin: **17** (see doc comment at the top of this file) — no hardcoded
+    // default in this class itself, stays an explicit parameter just like
+    // Mcp3426Adc::start()'s device/address arguments; see
+    // gpsdo_test_cli --tsic <gpio> (default 17) for standalone hardware
+    // verification before this is hooked into the UI.
     //
-    // Start de eigen achtergrondthread + registreert een pigpio edge-
-    // callback op gpioPin via gpioSetAlertFuncEx() (DMA-based sampling,
-    // µs-timestamps, GEEN sysfs-GPIO-interrupt — zie de bugfix-toelichting
-    // in de .cpp voor waarom bewust niet gpioSetISRFuncEx() gebruikt wordt.
-    // Dit is GEEN polling-lus zoals bij Mcp3426Adc, want ZACwire's ~125µs
-    // bit-venster is te snel voor een QTimer-polling-aanpak op een niet-
-    // realtime OS). Zet ook pigpio's DMA-sample-interval op 1µs i.p.v. de
-    // standaard 5µs (zie .cpp) — een poging om meetruis op de korte
-    // (~tientallen µs) lage-fase-duren te verkleinen; nog niet empirisch
-    // bevestigd of dit daadwerkelijk helpt.
+    // Starts its own background thread + registers a pigpio edge callback
+    // on gpioPin via gpioSetAlertFuncEx() (DMA-based sampling, µs
+    // timestamps, NOT a sysfs GPIO interrupt — see the bugfix explanation
+    // in the .cpp for why gpioSetISRFuncEx() is deliberately not used.
+    // This is NOT a polling loop like Mcp3426Adc, because ZACwire's ~125µs
+    // bit window is too fast for a QTimer polling approach on a non-
+    // real-time OS). Also sets pigpio's DMA sample interval to 1µs instead
+    // of the default 5µs (see .cpp) — an attempt to reduce measurement
+    // noise on the short (tens of µs) low-phase durations; not yet
+    // empirically confirmed whether this actually helps.
     void start(int gpioPin);
     void stop();
 
-    // pause()/resume() (03-09-2026): schakelt ALLEEN de pigpio-edge-callback
-    // uit/in, zonder de PigpioGuard-referentie los te laten (dat blijft aan
-    // start()/stop() voorbehouden) — bedoeld voor GpsdoModel's opportunis-
-    // tische sample-scheduler: de TSic hoeft geen 10Hz continu gelezen te
-    // worden, en de ZACwire-decodering blijkt betrouwbaarder buiten de
-    // FLL-/GPS-seriële-RX-bursts om (zie de projectbrief voor de analyse: de
-    // 631 pariteitsfouten/378-buiten-bereik in 75s met --fll+--gps actief,
-    // tegen 0 fouten in 75s met alleen --tsic+--bite). Door normaal
-    // gepauzeerd te blijven en alleen kort te luisteren buiten die bursts
-    // om, wordt de kans op overlap met een burst geminimaliseerd i.p.v.
-    // geprobeerd te worden opgelost op scheduling-niveau. resetFrameState()
-    // wordt bij beide aangeroepen zodat een halverwege onderbroken frame
-    // nooit blijft hangen over een pauze heen.
+    // pause()/resume() (03-09-2026): switches ONLY the pigpio edge callback
+    // off/on, without releasing the PigpioGuard reference (that remains
+    // reserved for start()/stop()) — intended for GpsdoModel's
+    // opportunistic sample scheduler: the TSic doesn't need to be read
+    // continuously at 10Hz, and ZACwire decoding turns out to be more
+    // reliable outside of the FLL/GPS serial-RX bursts (see the project
+    // brief for the analysis: 631 parity errors/378 out-of-range in 75s
+    // with --fll+--gps active, versus 0 errors in 75s with only
+    // --tsic+--bite). By normally staying paused and only briefly
+    // listening outside those bursts, the chance of overlapping with a
+    // burst is minimized instead of trying to solve it at the scheduling
+    // level. resetFrameState() is called on both so a frame interrupted
+    // halfway never stays stuck across a pause.
     void pause();
     void resume();
 
 signals:
-    // celsius = omgerekende temperatuur via de TSic-506F-specifieke
-    // formule (zie bovenaan dit bestand). rawValue = ruwe 11-bit waarde
-    // (0..2047) vóór omrekening, handig voor debug.
+    // celsius = converted temperature via the TSic-506F-specific formula
+    // (see top of this file). rawValue = raw 11-bit value (0..2047) before
+    // conversion, handy for debugging.
     //
-    // Let op: dit signaal wordt ge-emit vanuit de pigpio-callbackthread
-    // (niet vanuit m_thread) — dat is met Qt's signal/slot-mechanisme
-    // altijd veilig zolang de ontvangende kant een draaiende event-loop
-    // heeft (auto-connection wordt dan automatisch een queued connection).
+    // Note: this signal is emitted from the pigpio callback thread (not
+    // from m_thread) — that's always safe with Qt's signal/slot mechanism
+    // as long as the receiving side has a running event loop (an auto
+    // connection then automatically becomes a queued connection).
     void temperatureRead(double celsius, quint16 rawValue);
 
-    // Vuurt bij: een pariteitsfout in een ontvangen byte, een ongeldige
-    // (>2047) ruwe waarde, een pigpio-initialisatiefout, of - via pigpio's
-    // eigen watchdog-timeout - langdurige stilte op de pin (sensor niet
-    // aangesloten/geen voeding/verkeerde GPIO).
+    // Fires on: a parity error in a received byte, an invalid (>2047) raw
+    // value, a pigpio initialization error, or — via pigpio's own watchdog
+    // timeout — prolonged silence on the pin (sensor not connected/no
+    // power/wrong GPIO).
     void errorOccurred(const QString &message);
 
-    // Diagnose-signaal (18-08-2026), toegevoegd om de resterende foutfre-
-    // quentie te kunnen onderzoeken zonder een logic-analyzer: vuurt voor
-    // ÉLKE poging om een byte te decoderen (geslaagd én mislukt), met de
-    // gemeten Tstrobe-referentie (µs) en de rauwe lage-fase-duur (µs) van
-    // elk van de 9 bits in dat byte (8 data + 1 pariteit, in ontvangst-
-    // volgorde). Zo is direct te zien of de "0"-cluster echt rond 2×Tstrobe
-    // zit, hoeveel jitter erop zit, en of de 1,5×Tstrobe-drempel
-    // (kBitThresholdFactor) goed gekozen is — i.p.v. blind aan de
-    // parameters te blijven draaien.
+    // Diagnostic signal (18-08-2026), added to be able to investigate the
+    // remaining error rate without a logic analyzer: fires for EVERY
+    // attempt to decode a byte (both successful and failed), with the
+    // measured Tstrobe reference (µs) and the raw low-phase duration (µs)
+    // of each of the 9 bits in that byte (8 data + 1 parity, in receive
+    // order). This makes it immediately visible whether the "0" cluster is
+    // really around 2×Tstrobe, how much jitter is on it, and whether the
+    // 1.5×Tstrobe threshold (kBitThresholdFactor) was well chosen — instead
+    // of blindly tweaking parameters.
     void byteDecoded(quint32 strobeUs, QVector<quint32> bitDurationsUs,
                       quint8 byteValue, bool parityOk);
 
@@ -199,34 +200,34 @@ private:
     int m_gpioPin = -1;
     bool m_pigpioReady = false;
 
-    // --- Bit-niveau state (alleen gewijzigd vanuit de pigpio-callback-
-    //     thread; zie handleEdge/handleLowPulse — bewust GEEN mutex nodig
-    //     omdat pigpio callbacks voor eenzelfde GPIO niet overlappend
-    //     worden aangeroepen). --------------------------------------------
+    // --- Bit-level state (only modified from the pigpio callback thread —
+    //     see handleEdge/handleLowPulse; deliberately NO mutex needed
+    //     because pigpio callbacks for the same GPIO are never called
+    //     overlapping). -------------------------------------------------
     enum class BitState { Idle, ReceivingByte };
     BitState m_bitState = BitState::Idle;
     quint32 m_lowPhaseStartTick = 0;
     quint32 m_strobeUs = 0;
-    int m_bitsReceived = 0;      // 0..8: aantal data-/pariteitsbits na de startbit
-    QVector<quint32> m_bitDurations; // diagnose: rauwe lage-fase-duur (µs) per bit, zie byteDecoded()
+    int m_bitsReceived = 0;      // 0..8: number of data/parity bits after the start bit
+    QVector<quint32> m_bitDurations; // diagnostic: raw low-phase duration (µs) per bit, see byteDecoded()
     quint8 m_byteValue = 0;
-    quint8 m_parityAccum = 0;    // lopende XOR van de 8 databits
+    quint8 m_parityAccum = 0;    // running XOR of the 8 data bits
 
-    // --- Pakket-niveau state (2 bytes per complete meting) --------------
-    int m_packetIndex = 0;       // 0 = wacht op hoge-bits-pakket, 1 = wacht op lage-bits-pakket
+    // --- Packet-level state (2 bytes per complete measurement) ----------
+    int m_packetIndex = 0;       // 0 = waiting for high-bits packet, 1 = waiting for low-bits packet
     quint8 m_highByte = 0;
 
-    // Beslisgrens t.o.v. Tstrobe om een lage-fase als "kort"(=1)/"lang"(=0)
-    // te classificeren. Empirisch bevestigd (18-08-2026, zie doc-comment
-    // boven): de twee clusters zitten op 0,5×Tstrobe en 1,5×Tstrobe, dus
-    // 1,0×Tstrobe is exact het midden — maximale marge (~30µs) aan
-    // weerszijden. (Was eerst 1.5, wat bovenop de "0"-cluster lag i.p.v.
-    // ertussenin — zie de bugfix-toelichting boven.)
+    // Decision boundary relative to Tstrobe to classify a low phase as
+    // "short" (=1)/"long" (=0). Empirically confirmed (18-08-2026, see doc
+    // comment above): the two clusters sit at 0.5×Tstrobe and 1.5×Tstrobe,
+    // so 1.0×Tstrobe is exactly the midpoint — maximum margin (~30µs) on
+    // either side. (Was originally 1.5, which sat right on top of the "0"
+    // cluster instead of between them — see the bugfix explanation above.)
     static constexpr double kBitThresholdFactor = 1.0;
 
-    // pigpio-watchdog: als er dit lang geen enkele edge is op de pin, roept
-    // pigpio de callback met level=2 aan ("timeout") — gebruiken we om
-    // vastgelopen/halverwege-onderbroken frames te resetten én (na de
-    // eerste keer) een errorOccurred te melden dat er niets binnenkomt.
-    static constexpr unsigned kWatchdogTimeoutMs = 500; // ruim > 100ms (10Hz sample-interval)
+    // pigpio watchdog: if there's no edge at all on the pin for this long,
+    // pigpio calls the callback with level=2 ("timeout") — used to reset
+    // stuck/half-interrupted frames and (after the first time) report an
+    // errorOccurred that nothing is coming in.
+    static constexpr unsigned kWatchdogTimeoutMs = 500; // well above 100ms (10Hz sample interval)
 };

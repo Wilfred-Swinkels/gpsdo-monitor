@@ -1,41 +1,42 @@
 // FllLink.cpp
 //
-// Bronvermelding (VE2ZAZ GPS_Std_UserMan_v1.1.pdf):
-//  - Sectie 4.3 "Power up": na power-up laadt de firmware de laatst opgeslagen
-//    parameters uit EEPROM en start ALTIJD in Unlocked, waarna hij automatisch
-//    begint met samples verzamelen. Er is dus geen "start commando" nodig — wij
-//    grijpen alleen in op de S/M-parameters om die opstart te versnellen.
-//  - Sectie 4.4.3.1 (Sample Summing): "This mode is more effective when the
+// Source references (VE2ZAZ GPS_Std_UserMan_v1.1.pdf):
+//  - Section 4.3 "Power up": after power-up the firmware loads the last
+//    saved parameters from EEPROM and ALWAYS starts in Unlocked, after
+//    which it automatically starts collecting samples. So no "start
+//    command" is needed — we only intervene on the S/M parameters to speed
+//    up that startup.
+//  - Section 4.4.3.1 (Sample Summing): "This mode is more effective when the
 //    frequency averaging cycle size 'S' is smaller ... This mode is helpful in
 //    acquiring a lock at a faster pace."
-//  - Sectie 4.4.3.2 (Sample Voting): "... is more effective when the frequency
+//  - Section 4.4.3.2 (Sample Voting): "... is more effective when the frequency
 //    averaging cycle size 'S' is large ... Tests have also shown that this mode
 //    yields the best accuracy. The Sample Voting mode should be used in
 //    conjunction with long frequency averaging cycles."
-//  - Sectie 4.4.5 ("S" FLL Parameter Setting): "During initial setup, the user
+//  - Section 4.4.5 ("S" FLL Parameter Setting): "During initial setup, the user
 //    may want to reduce the Average Sample Size 'S' parameter to accelerate
 //    frequency acquisition. A value of 0x000A (10 samples) is suggested. Once
 //    the system is in Locked state and stabilized, the user may increase S to
 //    a larger value ... a cycle size 'S' of 0x0200 (512 samples) yielded the
 //    expected accuracy with the Garmin GPS-35 receiver. This was accomplished
 //    in Sample Voting mode."
-//  - Sectie 4.4.4 ("N","L","H","F" parameters): expliciet "different values may
+//  - Section 4.4.4 ("N","L","H","F" parameters): explicitly "different values may
 //    yield better FLL stability depending on the GPS receiving unit or the
-//    VCXO used. The user will want to experiment with these" — daarom raakt
-//    deze code N/L/H/F bewust niet aan.
-//  - Sectie 6 (Serial Port User Commands): 4800 baud 8N1 geen flow control,
-//    commando's in hoofdletters, afgesloten met <CR><LF>, hex-waarde 0x00 is
-//    nergens toegestaan als parameter.
+//    VCXO used. The user will want to experiment with these" — which is why
+//    this code deliberately leaves N/L/H/F alone.
+//  - Section 6 (Serial Port User Commands): 4800 baud 8N1 no flow control,
+//    commands in uppercase, terminated with <CR><LF>, hex value 0x00 is
+//    never allowed as a parameter.
 //
-// Wat deze code NIET doet (en waarom):
-//  - Geen automatische WWV/CHU zero-beat voor-tunen (handleiding 4.4.2). Dat is
-//    een fysieke, eenmalige bank-procedure met een HF-ontvanger — geen firmware.
-//    Bovendien voedt de LPRO-101 hier vermoedelijk al een zeer stabiele ~1-2e-10
-//    referentie, dus de initiële DAC-fout is hoogstwaarschijnlijk al klein; dit
-//    is de grootste "extra" hendel als de acquisitie in de praktijk toch traag
-//    blijkt, niet iets om nu te automatiseren.
-//  - Geen giswerk aan N/L/H/F: die blijven op de firmware-default totdat ze met
-//    de echte GPS/VCXO-combinatie empirisch afgesteld zijn.
+// What this code does NOT do (and why):
+//  - No automatic WWV/CHU zero-beat pre-tuning (manual 4.4.2). That's a
+//    physical, one-time bench procedure with an HF receiver — not firmware.
+//    Also, the LPRO-101 here presumably already feeds in a very stable
+//    ~1-2e-10 reference, so the initial DAC error is most likely already
+//    small; this is the biggest "extra" lever if acquisition turns out to
+//    be slow in practice, not something to automate now.
+//  - No guesswork on N/L/H/F: those stay at the firmware default until
+//    they've been tuned empirically with the real GPS/VCXO combination.
 
 #include "FllLink.h"
 #include "PigpioGuard.h"
@@ -52,41 +53,43 @@ bool FllLink::open(int txGpio, int rxGpio) {
     m_txGpio = txGpio;
     m_rxGpio = rxGpio;
 
-    // Gedeelde, ref-getelde pigpio-init — zie PigpioGuard.h. Veilig samen
-    // met Tsic506Driver/BiteLockDriver, die in hetzelfde proces ook pigpio
-    // gebruiken.
+    // Shared, ref-counted pigpio init — see PigpioGuard.h. Safe alongside
+    // Tsic506Driver/BiteLockDriver, which also use pigpio in the same
+    // process.
     if (!PigpioGuard::acquire()) {
-        qWarning() << "FllLink: pigpio-initialisatie faalde — draait dit proces als root, en is "
-                       "de pigpiod-daemon (indien geinstalleerd) uitgeschakeld?";
+        qWarning() << "FllLink: pigpio initialization failed -- is this process running as root, and is "
+                       "the pigpiod daemon (if installed) disabled?";
         return false;
     }
     m_pigpioReady = true;
 
-    // Zonder dit blijft de TX-pin elektrisch input/high-Z en komt er NOOIT
-    // een signaal uit, ook al meldt pigpio verder geen fout — empirisch
-    // gevonden met gpsdo_fll_gpio_test (zie PROJECT_NOTES.md), gpioWaveAddSerial/
-    // gpioWaveTxSend zetten de GPIO-mode niet zelf.
+    // Without this the TX pin stays electrically input/high-Z and a
+    // signal NEVER comes out, even though pigpio otherwise reports no
+    // error -- found empirically with gpsdo_fll_gpio_test (see
+    // PROJECT_NOTES.md), gpioWaveAddSerial/gpioWaveTxSend don't set the
+    // GPIO mode themselves.
     gpioSetMode(static_cast<unsigned>(m_txGpio), PI_OUTPUT);
 
     if (gpioSerialReadOpen(static_cast<unsigned>(m_rxGpio), 4800, 8) < 0) {
-        qWarning() << "FllLink: kon geen bit-bang serial-read openen op GPIO" << m_rxGpio;
+        qWarning() << "FllLink: could not open bit-bang serial read on GPIO" << m_rxGpio;
         PigpioGuard::release();
         m_pigpioReady = false;
         return false;
     }
 
-    // Bewust GEEN commando's sturen vóórdat we weten in welke staat het
-    // apparaat al verkeert (zie sectie 4.3: het start vanzelf, er is geen
-    // "aanzet"-commando nodig). Als we hier blind de acquisitiefase zouden
-    // starten, verstoren we een apparaat dat al gelockt en gestabiliseerd
-    // is onnodig terug naar de snelle/minder-nauwkeurige M02/S000A-modus —
-    // dat kost dan ~13 minuten (5 cycli × 160s) om weer terug te schakelen
-    // naar steady-state. Zie handleLine(): de eerste ontvangen statusregel
-    // bepaalt of we de acquisitiefase starten of meteen steady-state aannemen.
+    // Deliberately DO NOT send any commands before we know what state the
+    // device is already in (see section 4.3: it starts up on its own,
+    // there is no "power-on" command). If we blindly started the
+    // acquisition phase here, we'd needlessly disturb a device that's
+    // already locked and stabilized back into the fast/less-accurate
+    // M02/S000A mode -- that would then cost ~13 minutes (5 cycles ×
+    // 160s) to switch back to steady state. See handleLine(): the first
+    // received status line determines whether we start the acquisition
+    // phase or assume steady state immediately.
     m_haveSeenFirstStatus = false;
 
-    // 200ms is ruim snel genoeg t.o.v. de ~16s-statusregel-cadans van de
-    // FLL — geen reden om vaker te pollen dan dit.
+    // 200ms is plenty fast relative to the FLL's ~16s status-line cadence
+    // -- no reason to poll more often than this.
     m_gpioPollTimer.start(200);
     return true;
 }
@@ -101,7 +104,7 @@ void FllLink::close() {
 }
 
 void FllLink::sendCommand(const QString &cmd) {
-    // Handleiding sectie 6: hoofdletters, afgesloten met <CR><LF>.
+    // Manual section 6: uppercase, terminated with <CR><LF>.
     sendGpioBytes((cmd + QStringLiteral("\r\n")).toLatin1());
 }
 
@@ -114,18 +117,18 @@ void FllLink::sendGpioBytes(const QByteArray &bytes) {
         static_cast<unsigned>(m_txGpio), 4800, 8, 2, 0,
         static_cast<unsigned>(bytes.size()), const_cast<char *>(bytes.constData()));
     if (added < 0) {
-        qWarning() << "FllLink: gpioWaveAddSerial faalde" << added;
+        qWarning() << "FllLink: gpioWaveAddSerial failed" << added;
         return;
     }
     const int waveId = gpioWaveCreate();
     if (waveId < 0) {
-        qWarning() << "FllLink: gpioWaveCreate faalde" << waveId;
+        qWarning() << "FllLink: gpioWaveCreate failed" << waveId;
         return;
     }
-    // FLL-commando's zijn kort (enkele tekens) en worden alleen tijdens
-    // fase-overgangen verstuurd, dus deze korte blocking-wacht (een paar ms
-    // bij 4800 baud) op de aanroepende (GUI-)thread is geen probleem --
-    // zelfde patroon als gpsdo_fll_gpio_test.
+    // FLL commands are short (a few characters) and only sent during phase
+    // transitions, so this short blocking wait (a few ms at 4800 baud) on
+    // the calling (GUI) thread is not a problem -- same pattern as
+    // gpsdo_fll_gpio_test.
     gpioWaveTxSend(static_cast<unsigned>(waveId), PI_WAVE_MODE_ONE_SHOT);
     while (gpioWaveTxBusy())
         usleep(1000);
@@ -138,21 +141,21 @@ void FllLink::pollGpioRx() {
     if (n > 0)
         processIncomingBytes(QByteArray(buf, n));
     else if (n < 0)
-        qWarning() << "FllLink: gpioSerialRead-fout" << n;
+        qWarning() << "FllLink: gpioSerialRead error" << n;
 }
 
 void FllLink::beginAcquisitionPhase() {
     m_phase = Phase::Acquisition;
     m_consecutiveLocked = 0;
 
-    // Zorg dat de FLL-regeling actief is (voor het geval een vorige sessie
-    // 'm in Disabled state achterliet, bv. na handmatig tunen — 4.4.2 stap 10).
+    // Make sure the FLL control loop is active (in case a previous session
+    // left it in Disabled state, e.g. after manual tuning -- 4.4.2 step 10).
     sendCommand(QStringLiteral("E"));
-    // Begin met een schone alarm-latch zodat de statusstring niet meteen een
-    // oude, allang niet meer relevante alarmvlag toont.
+    // Start with a clean alarm latch so the status string doesn't
+    // immediately show a stale, no-longer-relevant alarm flag.
     sendCommand(QStringLiteral("A"));
 
-    // De eigenlijke snelheids-optimalisatie: kleine averaging-cyclus + Summing.
+    // The actual speed optimization: small averaging cycle + Summing.
     sendCommand(QString::fromLatin1(kAcquisitionMode));
     sendCommand(QString::fromLatin1(kAcquisitionCycle));
 }
@@ -162,8 +165,8 @@ void FllLink::switchToSteadyStatePhase() {
         return;
     m_phase = Phase::SteadyState;
 
-    // Lock bevestigd: nu omschakelen naar de configuratie die de handleiding
-    // zelf aanwijst als beste-nauwkeurigheid-op-lange-termijn.
+    // Lock confirmed: now switch to the configuration the manual itself
+    // designates as best-accuracy-for-the-long-term.
     sendCommand(QString::fromLatin1(kSteadyStateMode));
     sendCommand(QString::fromLatin1(kSteadyStateCycle));
 }
@@ -185,14 +188,14 @@ void FllLink::handleLine(const QByteArray &line) {
 
     FllStatus status;
     QString parseErrorReason;
-    // Alleen de 10-velden FLL-statusstring wordt hier verwerkt (sectie 5.1).
-    // De parameterstring (sectie 5.2, andere vorm) en menu-/versietekst
-    // worden door parseStatus() vanzelf afgewezen (verkeerd aantal velden) —
-    // een volledige implementatie zou die apart parsen om S/M-bevestigingen
-    // te controleren, maar dat is niet nodig voor de lock-versnellingslogica
-    // zelf. We laten dit WEL via parseError() weten i.p.v. stilletjes te
-    // negeren, zodat "er komt niets binnen" en "er komt iets binnen maar het
-    // parseert niet" van elkaar te onderscheiden zijn.
+    // Only the 10-field FLL status string is handled here (section 5.1).
+    // The parameter string (section 5.2, a different shape) and menu/
+    // version text are naturally rejected by parseStatus() (wrong number
+    // of fields) -- a full implementation would parse those separately to
+    // check S/M confirmations, but that's not needed for the lock-speedup
+    // logic itself. We DO report this via parseError() instead of
+    // silently ignoring it, so that "nothing is coming in" and "something
+    // is coming in but it doesn't parse" can be told apart.
     if (!parseStatus(line, status, parseErrorReason)) {
         emit parseError(line, parseErrorReason);
         return;
@@ -203,20 +206,21 @@ void FllLink::handleLine(const QByteArray &line) {
     if (!m_haveSeenFirstStatus) {
         m_haveSeenFirstStatus = true;
         if (status.state == QLatin1Char('L')) {
-            // Al gelockt bij het verbinden: niet onnodig verstoren met de
-            // acquisitiefase. Meteen als bevestigd beschouwen en naar de
-            // nauwkeurige steady-state-configuratie (M01/S0200) — we weten
-            // niet zeker welke M/S het apparaat op dit moment gebruikt
-            // (kan nog de vorige sessie zijn), dus expliciet zetten i.p.v.
-            // aannemen dat het al goed staat.
-            m_phase = Phase::Acquisition; // switchToSteadyStatePhase() verwacht dit
+            // Already locked when connecting: don't needlessly disturb it
+            // with the acquisition phase. Treat it as confirmed
+            // immediately and go to the accurate steady-state
+            // configuration (M01/S0200) -- we don't know for sure which
+            // M/S the device is currently using (could still be from the
+            // previous session), so set it explicitly instead of assuming
+            // it's already fine.
+            m_phase = Phase::Acquisition; // switchToSteadyStatePhase() expects this
             m_consecutiveLocked = kLockConfirmCycles;
             m_haveAcquiredLock = true;
             emit lockAcquired();
             switchToSteadyStatePhase();
         } else {
-            // Nog niet gelockt: dit is precies het geval waarvoor de
-            // snel-lock-strategie bedoeld is.
+            // Not yet locked: this is exactly the case the fast-lock
+            // strategy is meant for.
             beginAcquisitionPhase();
         }
         return;
@@ -239,10 +243,10 @@ void FllLink::handleLine(const QByteArray &line) {
 }
 
 bool FllLink::parseStatus(const QByteArray &line, FllStatus &out, QString &errorOut) {
-    // Voorbeeld: L | U | 01FF6 | + | F | 67FC | 0120 | FFFD | 007D | 03
+    // Example: L | U | 01FF6 | + | F | 67FC | 0120 | FFFD | 007D | 03
     const QList<QByteArray> f = line.split('|');
     if (f.size() != 10) {
-        errorOut = QStringLiteral("verwacht 10 met '|' gescheiden velden, kreeg er %1").arg(f.size());
+        errorOut = QStringLiteral("expected 10 '|'-separated fields, got %1").arg(f.size());
         return false;
     }
 
@@ -250,34 +254,34 @@ bool FllLink::parseStatus(const QByteArray &line, FllStatus &out, QString &error
     bool ok = true;
 
     const QByteArray stateF = trimmed(f[0]);
-    if (stateF.size() != 1) { errorOut = QStringLiteral("veld 1 (state) is geen 1 teken"); return false; }
+    if (stateF.size() != 1) { errorOut = QStringLiteral("field 1 (state) is not 1 character"); return false; }
     out.state = QChar::fromLatin1(stateF.at(0));
 
     const QByteArray alarmF = trimmed(f[1]);
-    if (alarmF.size() != 1) { errorOut = QStringLiteral("veld 2 (alarm) is geen 1 teken"); return false; }
+    if (alarmF.size() != 1) { errorOut = QStringLiteral("field 2 (alarm) is not 1 character"); return false; }
     out.alarmLatch = QChar::fromLatin1(alarmF.at(0));
 
     out.dacValue = trimmed(f[2]).toUShort(&ok, 16);
-    if (!ok) { errorOut = QStringLiteral("veld 3 (dac) is geen geldige hex-waarde"); return false; }
+    if (!ok) { errorOut = QStringLiteral("field 3 (dac) is not a valid hex value"); return false; }
 
     const QByteArray signF = trimmed(f[3]);
-    if (signF.size() != 1) { errorOut = QStringLiteral("veld 4 (freq.sign) is geen 1 teken"); return false; }
+    if (signF.size() != 1) { errorOut = QStringLiteral("field 4 (freq.sign) is not 1 character"); return false; }
     out.freqAdjSign = QChar::fromLatin1(signF.at(0));
 
     const QByteArray sizeF = trimmed(f[4]);
-    if (sizeF.size() != 1) { errorOut = QStringLiteral("veld 5 (freq.size) is geen 1 teken"); return false; }
+    if (sizeF.size() != 1) { errorOut = QStringLiteral("field 5 (freq.size) is not 1 character"); return false; }
     out.freqAdjSize = QChar::fromLatin1(sizeF.at(0));
 
     out.freqReadout = trimmed(f[5]).toUShort(&ok, 16);
-    if (!ok) { errorOut = QStringLiteral("veld 6 (freq-uitlezing) is geen geldige hex-waarde"); return false; }
+    if (!ok) { errorOut = QStringLiteral("field 6 (freq readout) is not a valid hex value"); return false; }
     out.sampleCounter = trimmed(f[6]).toUShort(&ok, 16);
-    if (!ok) { errorOut = QStringLiteral("veld 7 (sample-teller) is geen geldige hex-waarde"); return false; }
+    if (!ok) { errorOut = QStringLiteral("field 7 (sample counter) is not a valid hex value"); return false; }
     out.accumFreqDiff = static_cast<qint16>(trimmed(f[7]).toUShort(&ok, 16));
-    if (!ok) { errorOut = QStringLiteral("veld 8 (accum.diff) is geen geldige hex-waarde"); return false; }
+    if (!ok) { errorOut = QStringLiteral("field 8 (accum. diff) is not a valid hex value"); return false; }
     out.timestamp = trimmed(f[8]).toUShort(&ok, 16);
-    if (!ok) { errorOut = QStringLiteral("veld 9 (timestamp) is geen geldige hex-waarde"); return false; }
+    if (!ok) { errorOut = QStringLiteral("field 9 (timestamp) is not a valid hex value"); return false; }
     out.holdoverCounter = trimmed(f[9]).toUShort(&ok, 16);
-    if (!ok) { errorOut = QStringLiteral("veld 10 (holdover) is geen geldige hex-waarde"); return false; }
+    if (!ok) { errorOut = QStringLiteral("field 10 (holdover) is not a valid hex value"); return false; }
 
     out.valid = true;
     return true;

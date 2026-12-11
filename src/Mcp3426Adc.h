@@ -1,53 +1,56 @@
 #pragma once
 //
-// Mcp3426Adc.h — I2C-driver voor de MCP3426 16-bit ADC (Microchip), gebruikt
-// om de Efratom LPRO-101 J1-lampspanning (pin 5) en J1-xtal/EFC-spannings-
-// monitor (pin 9) uit te lezen, elk via een externe spanningsdeler (de
-// interne referentie is maar 2.048V, de LPRO-signalen lopen tot ~14V).
+// Mcp3426Adc.h — I2C driver for the MCP3426 16-bit ADC (Microchip), used to
+// read the Efratom LPRO-101 J1 lamp voltage (pin 5) and J1 xtal/EFC voltage
+// monitor (pin 9), each via an external voltage divider (the internal
+// reference is only 2.048V, the LPRO signals run up to ~14V).
 //
-// Registerlayout en I2C-protocol zijn gecontroleerd tegen twee onafhankelijke
-// bronnen (Microchip's eigen productspecificaties + de gevestigde open-source
-// python-MCP342x-driver van Steve Marple), niet zomaar uit het geheugen:
+// Register layout and I2C protocol checked against two independent
+// sources (Microchip's own product specifications + the established
+// open-source python-MCP342x driver by Steve Marple), not just from
+// memory:
 //
-//  Configuratiebyte (1 byte, geschreven vóór elke one-shot-conversie):
-//    bit7    RDY   : schrijf 1 om een nieuwe one-shot-conversie te starten;
-//                    bij het terug lezen: 0 = klaar, 1 = conversie loopt nog
-//    bit6-5  C1,C0 : kanaalkeuze — 00 = kanaal 1, 01 = kanaal 2 (de MCP3426
-//                    heeft maar 2 kanalen; 10/11 bestaan niet op dit device,
-//                    die zijn alleen geldig op de 4-kanaals MCP3428)
-//    bit4    O/C   : 0 = one-shot, 1 = continuous — wij gebruiken bewust
-//                    one-shot, zodat we zelf de timing/polling-cyclus in de
-//                    hand houden i.p.v. te moeten gokken of een continue
-//                    sample al vers genoeg is
-//    bit3-2  S1,S0 : resolutie/sample-rate — 00=12-bit/240sps,
-//                    01=14-bit/60sps, 10=16-bit/15sps (11=18-bit bestaat
-//                    niet op de 3426/27/28-familie, alleen op 3421/3422/3424)
-//    bit1-0  G1,G0 : PGA-gain — 00=1x, 01=2x, 10=4x, 11=8x. Volle schaal is
-//                    2.048V / gain; wij gebruiken 1x omdat de spanningsdeler
-//                    het signaal toch al naar een klein deel van dat bereik
-//                    terugbrengt (zie ChannelConfig::dividerRatio).
+//  Configuration byte (1 byte, written before each one-shot conversion):
+//    bit7    RDY   : write 1 to start a new one-shot conversion;
+//                    when read back: 0 = done, 1 = conversion still running
+//    bit6-5  C1,C0 : channel select — 00 = channel 1, 01 = channel 2 (the
+//                    MCP3426 only has 2 channels; 10/11 don't exist on
+//                    this device, only valid on the 4-channel MCP3428)
+//    bit4    O/C   : 0 = one-shot, 1 = continuous — we deliberately use
+//                    one-shot, so we control the timing/polling cycle
+//                    ourselves instead of having to guess whether a
+//                    continuous sample is already fresh enough
+//    bit3-2  S1,S0 : resolution/sample rate — 00=12-bit/240sps,
+//                    01=14-bit/60sps, 10=16-bit/15sps (11=18-bit doesn't
+//                    exist on the 3426/27/28 family, only on 3421/3422/3424)
+//    bit1-0  G1,G0 : PGA gain — 00=1x, 01=2x, 10=4x, 11=8x. Full scale is
+//                    2.048V / gain; we use 1x because the voltage divider
+//                    already brings the signal down into a small fraction
+//                    of that range anyway (see ChannelConfig::dividerRatio).
 //
-//  Leesprotocol: 3 bytes terug (2 databytes MSB-first + het actuele
-//  configuratiebyte) voor 12/14/16-bit modus. De 2 databytes zijn door de
-//  chip zelf al sign-extended two's-complement over de volle 16 bit, dus
-//  dezelfde int16-assemblage werkt voor alle drie de resoluties — alleen de
-//  18-bit-modus (niet beschikbaar op dit device) heeft een extra databyte.
+//  Read protocol: 3 bytes back (2 data bytes MSB-first + the current
+//  configuration byte) for 12/14/16-bit mode. The 2 data bytes are already
+//  sign-extended two's complement over the full 16 bits by the chip
+//  itself, so the same int16 assembly works for all three resolutions —
+//  only the 18-bit mode (not available on this device) has an extra data
+//  byte.
 //
-//  I2C-adres: vast per onderdeelnummer-suffix — de kale MCP3426 heeft GEEN
-//  adrespinnen (in tegenstelling tot de MCP3427 met 1 en de MCP3428 met 2
-//  adrespinnen). Basisadres 0x68 hoort bij suffix "A0"; controleer het
-//  daadwerkelijk gekochte onderdeelnummer en pas het adres in start() aan
-//  als een andere suffix-variant gebruikt wordt.
+//  I2C address: fixed per part-number suffix — the bare MCP3426 has NO
+//  address pins (unlike the MCP3427 with 1 and the MCP3428 with 2 address
+//  pins). Base address 0x68 belongs to suffix "A0"; check the actually
+//  purchased part number and adjust the address in start() if a different
+//  suffix variant is used.
 //
-// NIET automatisch gedaan door deze driver, bewust:
-//  - Geen spanningsdeler-verhouding "raden": ChannelConfig::dividerRatio moet
-//    empirisch met een multimeter tegen de echte LPRO-101 J1-pinnen bepaald
-//    worden, net zoals de N/L/H/F-parameters van de VE2ZAZ (zie FllLink.h) —
-//    hardware-specifieke kalibratie hoort niet in firmware-defaults.
+// NOT done automatically by this driver, deliberately:
+//  - No "guessing" the voltage divider ratio: ChannelConfig::dividerRatio
+//    must be determined empirically with a multimeter against the actual
+//    LPRO-101 J1 pins, just like the VE2ZAZ's N/L/H/F parameters (see
+//    FllLink.h) — hardware-specific calibration doesn't belong in firmware
+//    defaults.
 //
-// Bronnen: Microchip MCP3426/7/8-productspecificaties (2.048V ±0.05%
-// referentie, PGA 1/2/4/8x, 15/60/240 SPS bij 16/14/12-bit, 2.7-5.5V supply),
-// en de configuratiebyte-indeling zoals geïmplementeerd in
+// Sources: Microchip MCP3426/7/8 product specifications (2.048V ±0.05%
+// reference, PGA 1/2/4/8x, 15/60/240 SPS at 16/14/12-bit, 2.7-5.5V supply),
+// and the configuration-byte layout as implemented in
 // github.com/stevemarple/python-MCP342x (_not_ready_mask/_channel_mask/
 // _continuous_mode_mask/_resolution_mask/_gain_mask).
 
@@ -59,53 +62,54 @@
 class Mcp3426Adc : public QObject {
     Q_OBJECT
 public:
-    // dividerRatio = (R1+R2)/R2 van de externe spanningsdeler op dit kanaal,
-    // zodat: werkelijke_spanning = adc_spanning_op_de_pin * dividerRatio.
-    // Zet op 1.0 als er (nog) geen deler gemonteerd is (bv. op de testbank
-    // met een kleinere testspanning direct op de ADC-ingang).
+    // dividerRatio = (R1+R2)/R2 of the external voltage divider on this
+    // channel, such that: actual_voltage = adc_voltage_at_the_pin *
+    // dividerRatio. Set to 1.0 if no divider is fitted (yet) (e.g. on the
+    // test bench with a smaller test voltage fed directly to the ADC
+    // input).
     struct ChannelConfig {
-        int channel = 1;            // 1 of 2 (MCP3426 heeft alleen deze twee)
-        double dividerRatio = 1.0;  // (R1+R2)/R2 — EMPIRISCH bepalen, niet gokken
-        QString name;               // "lamp" / "xtal", voor logging en signals
+        int channel = 1;            // 1 or 2 (MCP3426 only has these two)
+        double dividerRatio = 1.0;  // (R1+R2)/R2 — determine EMPIRICALLY, don't guess
+        QString name;               // "lamp" / "xtal", for logging and signals
     };
 
     explicit Mcp3426Adc(QObject *parent = nullptr);
     ~Mcp3426Adc() override;
 
-    // i2cDevice bv. "/dev/i2c-1" (hoofd-I2C-bus op de Pi 3B+ GPIO-header).
-    // i2cAddress: 0x68 voor de "A0"-suffix-variant — pas aan indien nodig.
-    // pollIntervalMs = tijd tussen twee volledige rondes (beide kanalen).
-    // Moet ruim boven de conversietijd liggen: bij 16-bit/15sps is een
-    // enkele conversie ~67ms, dus 2 kanalen samen ~135ms minimum. Voor deze
-    // langzame DC-signalen (lampspanning/xtal-spanning) is 1000ms een ruime,
-    // comfortabele marge en meer dan snel genoeg.
+    // i2cDevice e.g. "/dev/i2c-1" (main I2C bus on the Pi 3B+ GPIO header).
+    // i2cAddress: 0x68 for the "A0" suffix variant — adjust if needed.
+    // pollIntervalMs = time between two full rounds (both channels). Must
+    // stay comfortably above the conversion time: at 16-bit/15sps a single
+    // conversion is ~67ms, so both channels together are ~135ms minimum.
+    // For these slow DC signals (lamp voltage/xtal voltage) 1000ms is a
+    // generous, comfortable margin and more than fast enough.
     //
-    // Start de eigen achtergrondthread (I2C is een blokkerende systeemcall;
-    // dit mag de QML/UI-thread niet raken). Voltage-/foutmeldingen komen via
-    // de signalen hieronder, die Qt automatisch veilig naar de ontvangende
-    // thread doorzet (queued connection) — geen extra locking nodig aan de
-    // kant van de aanroeper.
+    // Starts its own background thread (I2C is a blocking system call;
+    // this must not touch the QML/UI thread). Voltage/error messages come
+    // via the signals below, which Qt automatically forwards safely to the
+    // receiving thread (queued connection) — no extra locking needed on
+    // the caller's side.
     void start(const QString &i2cDevice, quint8 i2cAddress,
                const ChannelConfig &ch1, const ChannelConfig &ch2,
                int pollIntervalMs = 1000);
     void stop();
 
 signals:
-    // voltage = werkelijke spanning ná toepassen van dividerRatio (Volt).
-    // rawCode = onbewerkte 16-bit two's-complement ADC-uitlezing (op de ADC-
-    // pin, vóór de dividerRatio-vermenigvuldiging), handig voor debug/kalibratie.
+    // voltage = actual voltage after applying dividerRatio (Volts).
+    // rawCode = unprocessed 16-bit two's-complement ADC reading (at the ADC
+    // pin, before the dividerRatio multiplication), handy for debug/calibration.
     void voltageRead(const QString &channelName, double voltage, qint16 rawCode);
 
-    // Vuurt bij een open()/ioctl()/read()-fout, of als een conversie na
-    // kMaxPollAttempts nog steeds niet klaar is (hardware hangt, verkeerd
-    // adres, kabel los, etc.). Dit is precies het soort stale-data-detectie
-    // dat in de oude BASCOM-firmware ontbrak (zie projectbrief, "Review oude
-    // BASCOM-firmware") — hier dus vanaf het begin ingebouwd.
+    // Fires on an open()/ioctl()/read() error, or if a conversion still
+    // isn't done after kMaxPollAttempts (hardware hung, wrong address,
+    // cable loose, etc.). This is exactly the kind of stale-data detection
+    // that was missing in the old BASCOM firmware (see project brief,
+    // "Review of old BASCOM firmware") — built in from the start here.
     void errorOccurred(const QString &message);
 
 private slots:
-    void init();      // draait op m_thread net na start()
-    void pollOnce();  // draait op m_thread, 1x per pollIntervalMs
+    void init();      // runs on m_thread right after start()
+    void pollOnce();  // runs on m_thread, once per pollIntervalMs
 
 private:
     bool writeConfig(quint8 configByte);
@@ -123,22 +127,23 @@ private:
     ChannelConfig m_ch1;
     ChannelConfig m_ch2;
 
-    // --- Configuratiebyte-bouwstenen (zie uitleg bovenaan dit bestand) -----
+    // --- Configuration-byte building blocks (see explanation at the top of
+    //     this file) --------------------------------------------------------
     static constexpr quint8 kStartConversion = 0x80; // bit7 RDY=1: start one-shot
     static constexpr quint8 kChannel1Bits     = 0x00; // C1C0 = 00
     static constexpr quint8 kChannel2Bits     = 0x20; // C1C0 = 01
     static constexpr quint8 kOneShotMode      = 0x00; // O/C = 0
     static constexpr quint8 kResolution16Bit  = 0x08; // S1S0 = 10 (16-bit/15sps)
     static constexpr quint8 kGain1x           = 0x00; // G1G0 = 00 (PGA 1x)
-    static constexpr quint8 kNotReadyMask     = 0x80; // zelfde als kStartConversion,
-                                                        // maar hier als leesmasker
+    static constexpr quint8 kNotReadyMask     = 0x80; // same as kStartConversion,
+                                                        // but used here as a read mask
 
-    // 16-bit/15sps => 1 conversie duurt ~66.7ms. Eerst die tijd wachten
-    // voordat er überhaupt gepolld wordt, dan nog een paar keer met korte
-    // tussenpozen als marge (trage bus, scheduling-jitter e.d.).
+    // 16-bit/15sps => 1 conversion takes ~66.7ms. Wait that long first
+    // before polling at all, then a few more times with short intervals as
+    // margin (slow bus, scheduling jitter, etc.).
     static constexpr int kConversionTimeMs   = 70;
     static constexpr int kPollRetryDelayMs   = 10;
-    static constexpr int kMaxPollAttempts    = 20; // 70 + 20*10 = 270ms totale marge
+    static constexpr int kMaxPollAttempts    = 20; // 70 + 20*10 = 270ms total margin
 
-    static constexpr double kVref = 2.048; // Volt, intern vast, bij PGA=1x
+    static constexpr double kVref = 2.048; // Volts, internally fixed, at PGA=1x
 };

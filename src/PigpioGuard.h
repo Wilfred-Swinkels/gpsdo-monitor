@@ -1,54 +1,51 @@
 #pragma once
 //
-// PigpioGuard.h — proces-brede, ref-geteld beheer van pigpio's
-// gpioInitialise()/gpioTerminate(), toegevoegd (18-08-2026) toen er een
-// TWEEDE pigpio-gebruiker (BiteLockDriver, naast het al bestaande
-// Tsic506Driver) in hetzelfde proces (gpsdo_app) bij kwam.
+// PigpioGuard.h — process-wide, ref-counted management of pigpio's
+// gpioInitialise()/gpioTerminate(), added (18-08-2026) when a SECOND
+// pigpio user (BiteLockDriver, alongside the already-existing
+// Tsic506Driver) joined the same process (gpsdo_app).
 //
-// WAAROM dit nodig is: gpioInitialise()/gpioTerminate() zijn PROCES-
-// globaal, niet per-instantie/per-driver — als élke driver z'n eigen
-// ongecoördineerde gpioInitialise()-in-start()/gpioTerminate()-in-stop()
-// -paar blijft aanroepen (zoals Tsic506Driver dat tot nu toe deed), dan
-// sluit de driver die als EERSTE stopt (bv. tijdens een test/herstart) met
-// z'n eigen gpioTerminate() de DMA-/GPIO-subsystemen af voor ALLE andere
-// pigpio-gebruikers in hetzelfde proces, ook als die nog gewoon actief
-// zijn — dat zou bv. de TSic 506F-temperatuurmeting stilletjes laten
-// stoppen zodra de BITE-driver om wat voor reden dan ook stopt. Deze
-// kleine klasse telt actieve gebruikers en initialiseert/termineert pigpio
-// maar precies één keer, ongeacht hoeveel drivers 'm gebruiken of in welke
-// volgorde ze starten/stoppen.
+// WHY this is needed: gpioInitialise()/gpioTerminate() are PROCESS-wide,
+// not per-instance/per-driver — if every driver keeps calling its own
+// uncoordinated gpioInitialise()-in-start()/gpioTerminate()-in-stop() pair
+// (as Tsic506Driver did until now), then whichever driver stops FIRST
+// (e.g. during a test/restart) shuts down the DMA/GPIO subsystems for ALL
+// other pigpio users in the same process with its own gpioTerminate(),
+// even if those are still just running — that would e.g. silently stop
+// the TSic 506F temperature reading the moment the BITE driver stops for
+// whatever reason. This small class counts active users and initializes/
+// terminates pigpio exactly once, regardless of how many drivers use it or
+// in which order they start/stop.
 //
-// Bijkomend voordeel: `gpioCfgClock()` (het 1µs-DMA-sample-interval, zie
-// Tsic506Driver) moet vóór de EERSTE gpioInitialise()-aanroep in het
-// proces gebeuren — na die eerste aanroep heeft een latere gpioCfgClock()
-// stilzwijgend geen effect meer. Met de oude, ongecoördineerde aanpak zou
-// de volgorde waarin drivers starten dit stilletjes kunnen laten mislukken
-// (als BiteLockDriver toevallig als eerste gpioInitialise() aanriep, vóór
-// Tsic506Driver z'n gpioCfgClock(1,1,0) kon zetten). Nu gebeurt die
-// gpioCfgClock()-aanroep hier, éénmalig, vóór de daadwerkelijke
-// gpioInitialise() — ongeacht welke driver toevallig als eerste acquire()
-// aanroept.
+// Added benefit: `gpioCfgClock()` (the 1µs DMA sample interval, see
+// Tsic506Driver) must happen BEFORE the FIRST gpioInitialise() call in the
+// process — after that first call, a later gpioCfgClock() silently has no
+// effect anymore. With the old, uncoordinated approach the order in which
+// drivers start could silently let this fail (if BiteLockDriver happened
+// to call gpioInitialise() first, before Tsic506Driver could set its
+// gpioCfgClock(1,1,0)). Now that gpioCfgClock() call happens here, once,
+// before the actual gpioInitialise() — regardless of which driver happens
+// to call acquire() first.
 //
-// Thread-safety: acquire()/release() zijn bewust met een mutex beschermd,
-// ook al roepen alle huidige drivers dit vooralsnog vanuit hun eigen
-// QThread::start()-pad aan (dus in de praktijk sequentieel vanuit
-// main()) — een mutex hier is goedkoop en voorkomt een subtiele
-// race-conditie mocht dat ooit veranderen.
+// Thread safety: acquire()/release() are deliberately protected by a
+// mutex, even though all current drivers so far call this from their own
+// QThread::start() path (so in practice sequentially from main()) — a
+// mutex here is cheap and prevents a subtle race condition should that
+// ever change.
 
 #include <QMutex>
 
 class PigpioGuard {
 public:
-    // Verhoogt de gebruikersteller. Retourneert true zodra pigpio klaar is
-    // voor gebruik (was al geïnitialiseerd door een andere gebruiker, of is
-    // nu net gelukt); false als de allereerste gpioInitialise() zelf
-    // mislukte (bv. geen root-rechten) — in dat geval blijft de teller op 0
-    // staan, dus de aanroeper hoeft release() niet aan te roepen na een
-    // false-return.
+    // Increments the user count. Returns true as soon as pigpio is ready
+    // for use (was already initialized by another user, or just succeeded
+    // now); false if the very first gpioInitialise() itself failed (e.g.
+    // no root privileges) — in that case the count stays at 0, so the
+    // caller doesn't need to call release() after a false return.
     static bool acquire();
 
-    // Verlaagt de gebruikersteller; roept gpioTerminate() aan zodra de
-    // teller op 0 komt. Alleen aanroepen na een geslaagde (true) acquire().
+    // Decrements the user count; calls gpioTerminate() once the count
+    // reaches 0. Only call after a successful (true) acquire().
     static void release();
 
 private:

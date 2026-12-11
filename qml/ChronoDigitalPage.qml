@@ -1,31 +1,33 @@
 import QtQuick 2.15
 
-// ChronoDigitalPage.qml — pagina 6: twee even grote digi-groups BOVEN
-// elkaar (niet naast elkaar — zie ".digi-hero{flex-direction:column}" in de
-// mockup): bovenaan lokale tijd (goud), onderaan UTC (ijsblauw), elk met
-// H/M/S in omrande blokken en knipperende ':'-scheidingstekens, plus een
-// datumregel per kant en een gedeelde stardate-regel onderaan.
+// ChronoDigitalPage.qml — page 6: two equally sized digi-groups STACKED
+// vertically (not side by side — see ".digi-hero{flex-direction:column}" in
+// the mockup): local time (gold) at the top, UTC (ice blue) at the bottom,
+// each with H/M/S in bordered blocks and blinking ':' separators, plus a
+// date line per side and a shared stardate line at the bottom.
 //
-// Cijferblokken zijn op verzoek 3x zo groot gemaakt (54->162px @ uiScale 1)
-// t.o.v. de vorige versie — past nog ruim binnen de 720px-breedte (2 stapels
-// boven elkaar i.p.v. naast elkaar geeft daar toch al ruimte voor over).
-// Label/datumtekst is bewust minder fors opgeschaald (niet letterlijk 3x) —
-// dat zijn geen "kloktekst"-cijfers, alleen bijgeschaald voor balans.
+// The digit blocks were made 3x larger on request (54->162px @ uiScale 1)
+// compared to the previous version — still comfortably fits within the
+// 720px width (2 stacks on top of each other instead of side by side
+// already leaves plenty of room for that). Label/date text is deliberately
+// scaled up less aggressively (not literally 3x) — those aren't "clock
+// text" digits, just rescaled a bit for balance.
 //
-// BUGFIX (Wilfred, 2026-08-16): de UTC-groep gebruikte per ongeluk
-// getHours()/getMinutes()/getSeconds() (= JS Date-getters in de LOKALE
-// systeem-tijdzone van de Pi) i.p.v. getUTCHours()/getUTCMinutes()/
-// getUTCSeconds() — daardoor stond er onder het "UTC"-label gewoon de
-// lokale tijd. Zie main.qml's headerklok (clockTimeText/clockDateText),
-// die dit altijd al correct met de UTC-getters deed; dezelfde aanpak is nu
-// hier toegepast. Tegelijk deed de "lokale tijd"-groep het OMGEKEERDE: die
-// nam page.now (al lokale systeemtijd via de gewone getters) en telde er
-// via localDate() nog eens hardcoded 2 uur (CEST) bovenop — dus 2 uur te
-// laat/vroeg, en fout in de winter (CET = UTC+1, niet +2). localDate() is
-// verwijderd; de lokale groep gebruikt nu gewoon page.now rechtstreeks en
-// vertrouwt op de tijdzone-instelling van de Pi zelf (bv. via `timedatectl
-// set-timezone Europe/Amsterdam`) — die regelt CET/CEST-omschakeling al
-// automatisch, dat hoeft deze QML niet zelf te doen.
+// BUGFIX (Wilfred, 2026-08-16): the UTC group accidentally used
+// getHours()/getMinutes()/getSeconds() (= JS Date getters in the Pi's
+// LOCAL system timezone) instead of getUTCHours()/getUTCMinutes()/
+// getUTCSeconds() — so the "UTC" label simply showed local time
+// underneath it. See main.qml's header clock (clockTimeText/clockDateText),
+// which always did this correctly with the UTC getters; the same approach
+// has now been applied here. At the same time, the "local time" group did
+// the OPPOSITE: it took page.now (already local system time via the
+// regular getters) and, via localDate(), added another hardcoded 2 hours
+// (CEST) on top of that — so 2 hours too late/early, and wrong in winter
+// (CET = UTC+1, not +2). localDate() has been removed; the local group now
+// simply uses page.now directly and relies on the Pi's own timezone
+// setting (e.g. via `timedatectl set-timezone Europe/Amsterdam`) — that
+// already handles the CET/CEST switch automatically, this QML doesn't need
+// to do it itself.
 
 Item {
     id: page
@@ -54,21 +56,21 @@ Item {
         return 40000 + dayFrac * 30
     }
 
-    property var dayNames: ["zo", "ma", "di", "wo", "do", "vr", "za"]
+    property var dayNames: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
     function dateLine(d) {
         return page.dayNames[d.getDay()] + " " + pad2(d.getDate()) + "-" + pad2(d.getMonth() + 1) + "-" + d.getFullYear()
     }
 
-    // UTC-variant van dateLine() hierboven — gebruikt de UTC-getters i.p.v.
-    // de lokale, voor de UTC-groep onderaan.
+    // UTC variant of dateLine() above — uses the UTC getters instead of
+    // the local ones, for the UTC group at the bottom.
     function dateLineUtc(d) {
         return page.dayNames[d.getUTCDay()] + " " + pad2(d.getUTCDate()) + "-" + pad2(d.getUTCMonth() + 1) + "-" + d.getUTCFullYear()
     }
 
-    // Achtergrond bewust transparant — de gedeelde sterrenveld/hoek-gloed-
-    // achtergrond zit al achter de swipebare pagina's in main.qml, een eigen
-    // opake achtergrond hier zou die overschilderen.
+    // Background deliberately transparent — the shared starfield/corner-
+    // glow background is already behind the swipeable pages in main.qml;
+    // an opaque background of our own here would paint over it.
     Rectangle {
         anchors.fill: parent
         color: "transparent"
@@ -83,17 +85,17 @@ Item {
                 uiScale: page.uiScale
                 colIce: page.colIce
                 colGold: page.colGold
-                text: "Chronometer — digitaal"
+                text: "Chronometer — digital"
             }
 
-            // --- twee groepen BOVEN elkaar (niet naast elkaar) ---------------
+            // --- two groups STACKED vertically (not side by side) ------------
             Column {
                 id: groupsColumn
                 width: parent.width
                 height: parent.height - 24 * page.uiScale - stardateFooter.height - 2 * (8 * page.uiScale)
                 spacing: 10 * page.uiScale
 
-                // --- lokale tijd -------------------------------------------
+                // --- local time ----------------------------------------------
                 Rectangle {
                     width: parent.width
                     height: (groupsColumn.height - groupsColumn.spacing) / 2
@@ -108,7 +110,7 @@ Item {
 
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            text: "LOKAAL"
+                            text: "LOCAL"
                             color: page.colGold
                             font.pixelSize: 20 * page.uiScale
                             font.letterSpacing: 1

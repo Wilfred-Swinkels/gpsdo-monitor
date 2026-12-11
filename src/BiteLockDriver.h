@@ -1,44 +1,44 @@
 #pragma once
 //
-// BiteLockDriver.h — driver voor het BITE-lock-detect-signaal van de
-// Efratom LPRO-101 (J1-pin 6), besloten 17-08-2026 (zie de projectbrief-
-// sectie "Lock-detect — BITE-signaal LPRO-101 op GPIO27"). Veel eenvoudiger
-// dan Tsic506Driver: dit is een traag/statisch digitaal signaal (geen
-// ~125µs-ZACwire-bit-timing), dus gewoon een pigpio-level-read + edge-
-// callback — geen bit-decodering, geen Tstrobe-referentiemeting nodig.
+// BiteLockDriver.h — driver for the BITE lock-detect signal of the
+// Efratom LPRO-101 (J1 pin 6), decided 17-08-2026 (see the project brief
+// section "Lock detect — BITE signal LPRO-101 on GPIO27"). Much simpler
+// than Tsic506Driver: this is a slow/static digital signal (no ~125µs
+// ZACwire bit timing), so just a pigpio level read + edge callback — no
+// bit decoding, no Tstrobe reference measurement needed.
 //
-// GPIO-toewijzing (besloten 17-08-2026): **BCM-GPIO 27** (fysieke
-// header-pin 13), via een resistieve niveauverlaging (R1=3,0kΩ/R2=5,6kΩ,
-// zie "Spanningsdelers — dimensionering" in de projectbrief) — het
-// BITE-signaal zelf gaat tot 4,2–4,8V (HIGH), ver boven wat de Pi-GPIO's
-// verdragen (absolute max ≈ 3,8V), vandaar de deler vóór GPIO27.
+// GPIO assignment (decided 17-08-2026): **BCM GPIO 27** (physical header
+// pin 13), via a resistive level divider (R1=3.0kΩ/R2=5.6kΩ, see "Voltage
+// dividers — sizing" in the project brief) — the BITE signal itself goes
+// up to 4.2–4.8V (HIGH), far above what the Pi GPIOs tolerate (absolute
+// max ≈ 3.8V), hence the divider ahead of GPIO27.
 //
-// Signaalbetekenis (LPRO-101 J1-pin 6, "BITE OUTPUT"): LOW (<50mV, na de
-// deler dus ook laag) = LOCKED, HIGH (4,2–4,8V vóór de deler, ~3,1–3,3V
-// erná) = opwarmen/UNLOCKED. UI-teksten bevestigd door Wilfred
-// (17-08-2026): LOW -> **"Atomic lock"**, HIGH -> **"Warm-up"** — die
-// vertaling gebeurt in GpsdoModel::biteLockText(), niet hier; deze driver
-// geeft alleen de rauwe boolean terug.
+// Signal meaning (LPRO-101 J1 pin 6, "BITE OUTPUT"): LOW (<50mV, so also
+// low after the divider) = LOCKED, HIGH (4.2–4.8V before the divider,
+// ~3.1–3.3V after) = warm-up/UNLOCKED. UI text confirmed by Wilfred
+// (17-08-2026): LOW -> **"Atomic lock"**, HIGH -> **"Warm-up"** — that
+// translation happens in GpsdoModel::biteLockText(), not here; this driver
+// only returns the raw boolean.
 //
-// Gebruikt dezelfde pigpio-DMA-gebaseerde edge-callback als Tsic506Driver
-// (gpioSetAlertFuncEx(), GEEN gpioSetISRFuncEx() — die laatste gebruikt
-// intern het op deze Pi/kernel kapotte sysfs-GPIO-mechanisme, zie
-// Tsic506Driver.h/de projectbrief voor de volledige bugfix-geschiedenis),
-// puur voor consistentie/hergebruik van dezelfde, al-geverifieerde
-// GPIO-aanpak — niet omdat dit signaal de DMA-precisie van pigpio nodig
-// heeft (een simpele libgpiod-polling zou voor dit trage signaal ook
-// prima werken, zie de projectbrief). Init/terminate van pigpio zelf loopt
-// via de gedeelde `PigpioGuard` (ref-geteld, proces-globaal) — zie
-// PigpioGuard.h — omdat Tsic506Driver in hetzelfde proces ook pigpio
-// gebruikt en gpioInitialise()/gpioTerminate() niet per-driver aan te
-// roepen zijn zonder de ander te storen.
+// Uses the same pigpio DMA-based edge callback as Tsic506Driver
+// (gpioSetAlertFuncEx(), NOT gpioSetISRFuncEx() — the latter internally
+// uses the sysfs GPIO mechanism that's broken on this Pi/kernel, see
+// Tsic506Driver.h/the project brief for the full bugfix history), purely
+// for consistency/reuse of the same, already-verified GPIO approach — not
+// because this signal needs pigpio's DMA precision (a simple libgpiod
+// polling approach would work fine too for this slow signal, see the
+// project brief). pigpio's own init/terminate goes through the shared
+// `PigpioGuard` (ref-counted, process-global) — see PigpioGuard.h —
+// because Tsic506Driver in the same process also uses pigpio and
+// gpioInitialise()/gpioTerminate() can't be called per-driver without
+// disturbing the other.
 //
-// **Nog NIET empirisch tegen echte hardware getest** — dezelfde
-// caveat als Tsic506Driver oorspronkelijk had: gebouwd op basis van de
-// datasheet-/besluit-specificatie hierboven, nog te verifiëren zodra het
-// BITE-signaal fysiek op GPIO27 hangt. Gebruik
-// `gpsdo_test_cli --bite 27` voor losse verificatie vóór hier volledig op
-// vertrouwd wordt in de UI (zelfde volgorde als destijds bij de TSic 506F).
+// **Not yet empirically tested against real hardware** — the same caveat
+// Tsic506Driver originally had: built from the datasheet/decision spec
+// above, still to be verified once the BITE signal is physically wired to
+// GPIO27. Use `gpsdo_test_cli --bite 27` for standalone verification
+// before this is fully trusted in the UI (same order as was followed for
+// the TSic 506F at the time).
 
 #include <QObject>
 #include <QThread>
@@ -49,34 +49,34 @@ public:
     explicit BiteLockDriver(QObject *parent = nullptr);
     ~BiteLockDriver() override;
 
-    // gpioPin = BCM-GPIO-nummer. Wilfreds besloten pin: **27** (zie
-    // doc-comment bovenaan) — geen hardcoded default in deze klasse zelf,
-    // zelfde patroon als Tsic506Driver::start(gpioPin).
+    // gpioPin = BCM GPIO number. Wilfred's chosen pin: **27** (see doc
+    // comment at the top) — no hardcoded default in this class itself,
+    // same pattern as Tsic506Driver::start(gpioPin).
     void start(int gpioPin);
     void stop();
 
 signals:
-    // locked = true bij LOW (locked), false bij HIGH (unlocked/opwarmen).
-    // Vuurt zowel bij elke fysieke niveauwissel als (eenmalig, direct na
-    // start()) met het HUIDIGE niveau — zodat de UI niet hoeft te wachten
-    // op de eerste flank als het signaal al langere tijd constant staat
-    // (bv. de Rb-bron was al gelockt vóór het opstarten van gpsdo_app).
+    // locked = true on LOW (locked), false on HIGH (unlocked/warming up).
+    // Fires both on every physical level change and (once, right after
+    // start()) with the CURRENT level — so the UI doesn't have to wait for
+    // the first edge if the signal has already been constant for a while
+    // (e.g. the Rb source was already locked before gpsdo_app started).
     //
-    // Let op: dit signaal wordt ge-emit vanuit de pigpio-callbackthread
-    // (niet vanuit m_thread) — met Qt's signal/slot-mechanisme altijd
-    // veilig zolang de ontvangende kant een draaiende event-loop heeft
-    // (auto-connection wordt dan automatisch een queued connection), zelfde
-    // precedent als Tsic506Driver::temperatureRead().
+    // Note: this signal is emitted from the pigpio callback thread (not
+    // from m_thread) — always safe with Qt's signal/slot mechanism as long
+    // as the receiving side has a running event loop (an auto connection
+    // then automatically becomes a queued connection), same precedent as
+    // Tsic506Driver::temperatureRead().
     void lockChanged(bool locked);
 
-    // Vuurt bij een pigpio-initialisatiefout. BEWUST GEEN pigpio-watchdog
-    // hier (in tegenstelling tot Tsic506Driver's 500ms-watchdog) — pigpio's
-    // gpioSetWatchdog() staat sowieso maximaal 60000ms (60s) toe, veel te
-    // kort om zinnig onderscheid te maken tussen "signaal is uren stabiel
-    // LOCKED" (normaal, gewenst gedrag — de Rb-bron kan dagenlang gewoon
-    // gelockt blijven) en een echte storing. Een blijvend constant niveau
-    // is hier dus GEEN foutconditie, in tegenstelling tot bij de 10Hz-
-    // ZACwire-sensor.
+    // Fires on a pigpio initialization error. DELIBERATELY NO pigpio
+    // watchdog here (unlike Tsic506Driver's 500ms watchdog) — pigpio's
+    // gpioSetWatchdog() only allows up to 60000ms (60s) anyway, far too
+    // short to meaningfully distinguish between "signal has been stable
+    // LOCKED for hours" (normal, desired behavior — the Rb source can
+    // stay locked for days at a stretch) and an actual fault. A
+    // permanently constant level is therefore NOT an error condition here,
+    // unlike for the 10Hz ZACwire sensor.
     void errorOccurred(const QString &message);
 
 private:

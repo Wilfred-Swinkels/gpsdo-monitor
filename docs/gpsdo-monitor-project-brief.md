@@ -1,71 +1,96 @@
-# GPSDO Monitor — projectoverzicht
+# GPSDO Monitor — project overview
 
-Status: hardware-ontwerp afgerond, klaar om te bestellen/bouwen. Software nog te beginnen.
+Status: hardware design finished, ready to order/build. Software not yet started.
 
-## Doel
+## Goal
 
-Een monitoring/logging-dashboard bouwen voor een GPS-disciplined rubidium 10MHz frequentiestandaard, draaiend op een Raspberry Pi met touchscreen: satelliet-skyplot, klok, en nette weergave van lock-status/frequentiedata. Geen sturing van de FLL-loop zelf — puur uitlezen en visualiseren.
+Build a monitoring/logging dashboard for a GPS-disciplined rubidium 10MHz
+frequency standard, running on a Raspberry Pi with touchscreen: satellite
+skyplot, clock, and a clean display of lock status/frequency data. No
+control of the FLL loop itself — purely readout and visualization.
 
-## Definitieve hardware
+## Final hardware
 
-| Onderdeel | Keuze |
+| Component | Choice |
 |---|---|
-| Computer | Raspberry Pi 3B+ (bewust gekozen boven Zero 2 W: native USB-poorten i.p.v. hub, en officieel ondersteund door het schermboard) |
-| Scherm | Waveshare HDMI-scherm met touch, driverboard **HDMI-RGB21-V03** |
-| Video | HDMI-kabel, Pi → board |
-| Stroom + touch scherm | Eén USB-C-kabel, board → Pi USB-poort (voedt het board én stuurt touch-HID-data — geen apart touch-connectortje op dit board) |
+| Computer | Raspberry Pi 3B+ (deliberately chosen over Zero 2 W: native USB ports instead of a hub, and officially supported by the screen board) |
+| Screen | Waveshare HDMI touchscreen, driver board **HDMI-RGB21-V03** |
+| Video | HDMI cable, Pi → board |
+| Power + touchscreen | One USB-C cable, board → Pi USB port (powers the board and carries touch-HID data — no separate touch connector on this board) |
 | GPS | u-blox LEA-M8T, via USB-TTL adapter |
-| Oscillator-controller | VE2ZAZ GPS Std FLL-controller (rubidium disciplining), via USB-TTL adapter |
-| GPIO-header | Volledig vrij gehouden — gereserveerd voor eventuele knoppen/encoder/status-LED's/GPS-1PPS later |
+| Oscillator controller | VE2ZAZ GPS Std FLL controller (rubidium disciplining), via USB-TTL adapter |
+| GPIO header | Kept completely free — reserved for possible buttons/encoder/status LEDs/GPS 1PPS later |
 
-**USB-poortgebruik: 3 van de 4 poorten van de 3B+** — touch/scherm, GPS-adapter, FLL-adapter. Geen hub nodig.
+**USB port usage: 3 of the 3B+'s 4 ports** — touch/screen, GPS adapter, FLL
+adapter. No hub needed.
 
-## Communicatieprotocollen
+## Communication protocols
 
 ### GPS — u-blox LEA-M8T
-- UART, standaard 9600 baud, NMEA + binair UBX-protocol
-- Voor de skyplot: UBX **NAV-SAT** (of NAV-SVINFO) berichten — geven satelliet-ID, elevatie, azimuth, CN0/signaalsterkte per satelliet. Completer dan NMEA GSV.
+- UART, standard 9600 baud, NMEA + binary UBX protocol
+- For the skyplot: UBX **NAV-SAT** (or NAV-SVINFO) messages — give
+  satellite ID, elevation, azimuth, CN0/signal strength per satellite.
+  More complete than NMEA GSV.
 - Module is 3.3V TTL.
 
-### Oscillator-controller — VE2ZAZ GPS Std FLL
-- UART, 4800 baud, 8 bits, 1 stopbit, geen pariteit, geen flow control
-- TTL-niveaus (spanning niet expliciet gespecificeerd in de handleiding — mogelijk 5V, dus **niet zomaar op Pi-GPIO aansluiten** zonder dit te verifiëren; vandaar de keuze voor een USB-TTL adapter, die het risico bij de adapter houdt i.p.v. bij de Pi)
-- Bron: [VE2ZAZ GPS_Std_UserMan_v1.1.pdf](https://ve2zaz.net/GPS_Std/Downloads/GPS_Std_UserMan_v1.1.pdf)
+### Oscillator controller — VE2ZAZ GPS Std FLL
+- UART, 4800 baud, 8 bits, 1 stop bit, no parity, no flow control
+- TTL levels (voltage not explicitly specified in the manual — possibly
+  5V, so **don't just connect it to Pi GPIO** without verifying this;
+  hence the choice of a USB-TTL adapter, which keeps the risk at the
+  adapter instead of at the Pi)
+- Source: [VE2ZAZ GPS_Std_UserMan_v1.1.pdf](https://ve2zaz.net/GPS_Std/Downloads/GPS_Std_UserMan_v1.1.pdf)
 
-**Statusstring (elke 16 sec, ongevraagd):**
+**Status string (every 16 sec, unsolicited):**
 ```
 L | U | 01FF6 | + | F | 67FC | 0120 | FFFD | 007D | 03
 ```
-1. FLL-state: L=Locked, U=Unlocked, H=Holdover, D=Disabled
+1. FLL state: L=Locked, U=Unlocked, H=Holdover, D=Disabled
 2. Alarm latch status (U/B/T/H/.)
-3. DAC-waarde (0x00000–0x03FFF, VCXO-afstemspanning)
-4. Frequentie-aanpassing teken (+/−/=)
-5. Aanpassingsgrootte (C=grof, F=fijn)
-6. Frequentie-uitlezing (nominaal 0x6800 = 160M pulsen over 16s)
-7. Sample-teller
-8. Geaccumuleerd frequentieverschil (two's complement hex)
-9. 16-bit timestamp-teller
-10. Holdover-teller
+3. DAC value (0x00000–0x03FFF, VCXO tuning voltage)
+4. Frequency-adjustment sign (+/−/=)
+5. Adjustment size (C=coarse, F=fine)
+6. Frequency readout (nominal 0x6800 = 160M pulses over 16s)
+7. Sample counter
+8. Accumulated frequency difference (two's complement hex)
+9. 16-bit timestamp counter
+10. Holdover counter
 
-**Parameterstring (op aanvraag met `P`):**
+**Parameter string (on request with `P`):**
 ```
 S 0128 | F 08 | L 04 | H 08 | WC8 | N 03 | O 02 | X 01 | M 01
 ```
 
-**Commando's:** `?` menu, `A` alarm wissen, `C` sample-teller wissen, `D`/`E` FLL disable/enable, `Fxx`/`Hxx`/`Lxx`/`Nxx`/`Oxx`/`Wxx`/`Xxx` parameters zetten, `Mxx` averaging mode, `P` parameterstring opvragen, `R` reset, `Syyzz` averaging cycle size, `Tyyzz` handmatige DAC-tune, `V` firmwareversie.
+**Commands:** `?` menu, `A` clear alarm, `C` clear sample counter, `D`/`E`
+disable/enable FLL, `Fxx`/`Hxx`/`Lxx`/`Nxx`/`Oxx`/`Wxx`/`Xxx` set
+parameters, `Mxx` averaging mode, `P` request parameter string, `R` reset,
+`Syyzz` averaging cycle size, `Tyyzz` manual DAC tune, `V` firmware
+version.
 
-**Wat de controller NIET rapporteert:** oscillator-temperatuur, PPS-jitter, phase-lock (alleen freq-lock), holdover-duur in tijd, GPS-signaalkwaliteit. Die laatste twee (jitter, signaalkwaliteit) moeten dus uit de GPS-kant komen.
+**What the controller does NOT report:** oscillator temperature, PPS
+jitter, phase-lock (frequency-lock only), holdover duration in time, GPS
+signal quality. The latter two (jitter, signal quality) therefore have to
+come from the GPS side.
 
-## Softwarekeuze
+## Software choice
 
-- **Qt Quick / QML** — gekozen vanwege GPU-versnelling (vc4-kms-v3d driver) en omdat QML goed past bij het gewenste doel: skyplot, animerende klok, vloeiende datategels.
-- Architectuur (nog te bouwen): twee seriële achtergrond-verbindingen (QSerialPort of eigen thread) die UBX- en FLL-status parsen naar een datamodel, dat naar QML pusht.
-- OS: Raspberry Pi OS Lite (64-bit), geen desktopomgeving — de app draait direct via KMS/DRM.
+- **Qt Quick / QML** — chosen for GPU acceleration (vc4-kms-v3d driver)
+  and because QML fits the intended goal well: skyplot, animating clock,
+  smooth data tiles.
+- Architecture (still to be built): two serial background connections
+  (QSerialPort or own thread) parsing UBX and FLL status into a data
+  model, which pushes to QML.
+- OS: Raspberry Pi OS Lite (64-bit), no desktop environment — the app
+  runs directly via KMS/DRM.
 
-## Setup-gids
+## Setup guide
 
-Zie het losse bestand `gpsdo_rpi_setup.md` (al eerder gedeeld) voor de stap-voor-stap hardware-bring-up: OS flashen, scherm/touch verifiëren, seriële apparaten identificeren en testen met minicom.
+See the separate file `gpsdo_rpi_setup.md` (already shared) for the
+step-by-step hardware bring-up: flashing the OS, verifying screen/touch,
+identifying serial devices and testing with minicom.
 
-## Volgende stap
+## Next step
 
-Hardware fysiek werkend krijgen en verifiëren (scherm, touch, beide seriële links). Daarna: C++/Qt Quick projectskelet opzetten — seriële parsers + QML-UI met skyplot, klok en statustegels.
+Get the hardware physically working and verify it (screen, touch, both
+serial links). Then: set up the C++/Qt Quick project skeleton — serial
+parsers + QML UI with skyplot, clock and status tiles.

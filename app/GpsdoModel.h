@@ -1,17 +1,18 @@
 #pragma once
 //
-// GpsdoModel.h — centraal datamodel dat FllLink en GpsLink samenbrengt tot
-// QML-vriendelijke properties voor alle 8 pagina's van de UI. Doet zelf geen
-// I/O — puur een "vertaallaag" tussen de twee seriële links en de UI.
+// GpsdoModel.h — central data model that brings FllLink and GpsLink
+// together into QML-friendly properties for all pages of the UI. Does no
+// I/O itself — purely a "translation layer" between the two serial links
+// and the UI.
 //
-// Uitgebreid t.o.v. de eerste versie (die alleen Overview voedde) met:
-//  - de volledige satellietenlijst (skyplot + GPS-fix-balkjes)
-//  - gedetailleerde FLL-velden + de ruwe statusregel (FLL-state-pagina)
-//  - een groeiende Δf/f-geschiedenis (nauwkeurigheid-trendpagina)
-//  - lamp-/xtal-spanning + een 1x/uur-lampspanning-veroudering-geschiedenis
-//    (MCP3426, PCB + bekabeling klaar 18-08-2026, zie attachAdc())
-//  - een "Base plate"-temperatuur (TSic 506F, zie attachTsic506())
-//  - BITE-lock-detect ("Atomic lock"/"Warm-up", zie attachBiteLock())
+// Extended relative to the first version (which only fed Overview) with:
+//  - the full satellite list (skyplot + GPS fix bar chart)
+//  - detailed FLL fields + the raw status line (FLL state page)
+//  - a growing Δf/f history (accuracy trend page)
+//  - lamp/xtal voltage + a once-per-hour lamp-voltage aging history
+//    (MCP3426, PCB + wiring ready 18-08-2026, see attachAdc())
+//  - a "Base plate" temperature (TSic 506F, see attachTsic506())
+//  - BITE lock detect ("Atomic lock"/"Warm-up", see attachBiteLock())
 
 #include <QObject>
 #include <QString>
@@ -32,18 +33,18 @@ class GpsdoModel : public QObject {
     // --- VE2ZAZ / FllLink ----------------------------------------------
     Q_PROPERTY(bool hasFllData READ hasFllData NOTIFY fllChanged)
     Q_PROPERTY(QString lockState READ lockState NOTIFY fllChanged)     // "L"/"U"/"H"/"D"/"—"
-    Q_PROPERTY(QString lockLabel READ lockLabel NOTIFY fllChanged)     // "Locked"/... /"Geen data"
+    Q_PROPERTY(QString lockLabel READ lockLabel NOTIFY fllChanged)     // "Locked"/.../"No data"
     Q_PROPERTY(QString lockSubText READ lockSubText NOTIFY fllChanged)
     Q_PROPERTY(QString dacHex READ dacHex NOTIFY fllChanged)
     Q_PROPERTY(QString accuracyText READ accuracyText NOTIFY fllChanged)
-    // Langzaam verfijnend gemiddelde van accuracyText's onderliggende
-    // Δf/f-waarde, opgebouwd sinds het begin van de HUIDIGE ononderbroken
-    // L-periode (reset bij elke Unlocked/Holdover) — middelt de 6,25e-9-
-    // kwantisatie van een losse 16s-sample geleidelijk weg. Zie de
-    // toelichting bij computeAccuracyAvgValue() in de .cpp.
+    // Slowly refining average of accuracyText's underlying Δf/f value,
+    // built up since the start of the CURRENT uninterrupted L period
+    // (reset on every Unlocked/Holdover) — gradually averages out the
+    // 6.25e-9 quantization of a single 16s sample. See the explanation at
+    // computeAccuracyAvgValue() in the .cpp.
     Q_PROPERTY(QString accuracyAvgText READ accuracyAvgText NOTIFY fllChanged)
 
-    // Gedetailleerde FLL-velden, voor de FLL-state-pagina (osc-grid + status-tiles).
+    // Detailed FLL fields, for the FLL state page (osc grid + status tiles).
     Q_PROPERTY(QString freqReadoutHex READ freqReadoutHex NOTIFY fllChanged)
     Q_PROPERTY(QString sampleCounterHex READ sampleCounterHex NOTIFY fllChanged)
     Q_PROPERTY(QString accumDiffHex READ accumDiffHex NOTIFY fllChanged)
@@ -58,98 +59,96 @@ class GpsdoModel : public QObject {
     Q_PROPERTY(QString snrAvgText READ snrAvgText NOTIFY gpsChanged)
     Q_PROPERTY(QString fixTypeText READ fixTypeText NOTIFY gpsChanged)
     Q_PROPERTY(QString hdopText READ hdopText NOTIFY gpsChanged)
-    // Volledige satellietenlijst als QVariantList van QVariantMap
-    // {svid,elevationDeg,azimuthDeg,cno,usedInFix,unhealthy} — voor de
-    // skyplot (pagina 2) en het balkjesdiagram op de GPS-fix-pagina (4).
+    // Full satellite list as a QVariantList of QVariantMap
+    // {svid,elevationDeg,azimuthDeg,cno,usedInFix,unhealthy} — for the
+    // skyplot (page 2) and the bar chart on the GPS fix page (4).
     Q_PROPERTY(QVariantList satellites READ satellites NOTIFY gpsChanged)
-    // Waarnemerspositie (NAV-POSLLH), voor de sterrenbeelden-overlay op de
-    // skyplot-pagina — RA/Dec -> Alt/Az vereist de echte breedte-/lengtegraad.
+    // Observer position (NAV-POSLLH), for the constellation overlay on the
+    // skyplot page — RA/Dec -> Alt/Az requires the actual latitude/longitude.
     Q_PROPERTY(bool hasGpsPosition READ hasGpsPosition NOTIFY gpsChanged)
     Q_PROPERTY(double gpsLatitude READ gpsLatitude NOTIFY gpsChanged)
     Q_PROPERTY(double gpsLongitude READ gpsLongitude NOTIFY gpsChanged)
 
-    // Positie-deviatie-track (Skyplot-pagina, op verzoek 10-12-2026): de
-    // laatste kPositionDeviationHistoryCap ECEF-posities, uitgedrukt als
-    // lokale Oost/Noord-offset in METER t.o.v. de MEEST RECENTE positie —
-    // dus geen vast referentiepunt (zoals het Survey-In-gemiddelde), het
-    // spoor "schuift" bij elke nieuwe fix opnieuw mee t.o.v. dat nieuwste
-    // punt. Lijst van {e, n} (beide double, meter), oudste eerst. QML bepaalt
-    // zelf de auto-schaal (grootste afstand in de lijst, met een
-    // praktische ondergrens) — zie updatePositionDeviationTrack() in de .cpp
-    // en SkyplotPage.qml voor de rendering.
+    // Position-deviation track (Skyplot page, requested 10-12-2026): the
+    // last kPositionDeviationHistoryCap ECEF positions, expressed as a
+    // local East/North offset in METERS relative to the MOST RECENT
+    // position — so not a fixed reference point (like the Survey-In
+    // average); the track "shifts" with every new fix relative to that
+    // newest point. List of {e, n} (both double, meters), oldest first.
+    // QML determines the auto-scale itself (largest distance in the list,
+    // with a practical lower bound) — see updatePositionDeviationTrack()
+    // in the .cpp and SkyplotPage.qml for the rendering.
     Q_PROPERTY(QVariantList positionDeviationTrack READ positionDeviationTrack NOTIFY positionDeviationTrackChanged)
 
-    // Time Mode Survey-In-voortgang (UBX-NAV-SVIN) — start automatisch
-    // zodra --gps opgegeven is (zie main.cpp/TimeModeSupervisor.h). Blijft
-    // op de "geen data"-staat staan zolang er nog geen Survey-In geweest is.
+    // Time Mode Survey-In progress (UBX-NAV-SVIN) — starts automatically
+    // as soon as --gps is given (see main.cpp/TimeModeSupervisor.h). Stays
+    // in the "no data" state as long as there hasn't been a Survey-In yet.
     Q_PROPERTY(bool surveyInActive READ surveyInActive NOTIFY surveyInChanged)
     Q_PROPERTY(bool surveyInValid READ surveyInValid NOTIFY surveyInChanged)
     Q_PROPERTY(QString surveyInDurationText READ surveyInDurationText NOTIFY surveyInChanged)
     Q_PROPERTY(QString surveyInAccuracyText READ surveyInAccuracyText NOTIFY surveyInChanged)
     Q_PROPERTY(int surveyInObservations READ surveyInObservations NOTIFY surveyInChanged)
-    // Geschiedenis van de Survey-In-nauwkeurigheid (meter) voor de
-    // trendpagina — {t, v}, zelfde vorm als accHistory/tempHistory. Gepusht
-    // met een throttle (zie pushSurveyInAccHistoryPoint() in de .cpp) omdat
-    // NAV-SVIN met ~1Hz binnenkomt en een Survey-In uren tot dagen duurt.
-    // Wordt geleegd zodra de module's eigen duur-teller terugvalt (nieuwe
-    // Survey-In gestart, bv. na --reset-survey-in of handmatig opnieuw
-    // beginnen) — anders toont de grafiek een misleidende sprong tussen twee
-    // losse pogingen.
+    // History of the Survey-In accuracy (meters) for the trend page — {t, v},
+    // same shape as accHistory/tempHistory. Pushed with a throttle (see
+    // pushSurveyInAccHistoryPoint() in the .cpp) because NAV-SVIN arrives
+    // at ~1Hz and a Survey-In takes hours to days. Cleared as soon as the
+    // module's own duration counter drops back (a new Survey-In started,
+    // e.g. after --reset-survey-in or a manual restart) — otherwise the
+    // chart would show a misleading jump between two separate attempts.
     Q_PROPERTY(QVariantList surveyInAccHistory READ surveyInAccHistory NOTIFY surveyInAccHistoryChanged)
 
-    // --- MCP3426 / lamp-/xtal-spanning — bekabeld en gekoppeld 18-08-2026 ---
-    // CH1 = LAMP VOLTS (J1-pin 5), CH2 = CRYSTAL VOLTS MONITOR (J1-pin 9),
-    // besloten 17-08-2026, zie de "Spanningsdelers"-sectie in de project-
-    // brief. lampVoltageText()/xtalVoltageText() geven "—" terug totdat de
-    // eerste voltageRead() binnen is (zie onAdcVoltage()).
+    // --- MCP3426 / lamp/xtal voltage — wired and connected 18-08-2026 ---
+    // CH1 = LAMP VOLTS (J1 pin 5), CH2 = CRYSTAL VOLTS MONITOR (J1 pin 9),
+    // decided 17-08-2026, see the "Voltage dividers" section in the
+    // project brief. lampVoltageText()/xtalVoltageText() return "—" until
+    // the first voltageRead() comes in (see onAdcVoltage()).
     Q_PROPERTY(bool hasAdcData READ hasAdcData NOTIFY adcChanged)
     Q_PROPERTY(QString lampVoltageText READ lampVoltageText NOTIFY adcChanged)
     Q_PROPERTY(QString xtalVoltageText READ xtalVoltageText NOTIFY adcChanged)
-    // Lange-termijn-veroudering-geschiedenis van de lampspanning, {t, v}
-    // net als accHistory/tempHistory — maar bewust MAAR 1 punt/uur (zie
-    // pushLampHistoryPoint()), want dit dient de trage lamp-veroudering-
-    // trend (LampAgingPage.qml, zoombaar t/m 30 dagen/"Alles"), niet de
-    // live spanning. Daarom ook GEEN 24u-tijd-cutoff zoals accHistory/
-    // tempHistory (die zou de 30d/Alles-zoom-opties zinloos maken) — alleen
-    // een ruime harde punten-cap.
+    // Long-term aging history of the lamp voltage, {t, v} just like
+    // accHistory/tempHistory — but deliberately only 1 point/hour (see
+    // pushLampHistoryPoint()), since this serves the slow lamp-aging trend
+    // (LampAgingPage.qml, zoomable up to 30 days/"All"), not the live
+    // voltage. Hence also NO 24h time cutoff like accHistory/tempHistory
+    // (that would make the 30d/All zoom options pointless) — just a
+    // generous hard point cap.
     Q_PROPERTY(QVariantList lampHistory READ lampHistory NOTIFY adcChanged)
 
-    // --- TSic 506F / "Base plate"-temperatuur -------------------------------
-    // Empirisch gevalideerd op GPIO17 (18-08-2026, zie Tsic506Driver.h voor
-    // de volledige bugfix-geschiedenis). tempText() geeft de kant-en-klare
-    // weergavetekst terug (bv. "22.0°C", inclusief gradensymbool+C, zoals
-    // afgesproken) i.p.v. een los double-property + QML-formattering, naar
-    // analogie van lampVoltageText()/xtalVoltageText() hierboven.
+    // --- TSic 506F / "Base plate" temperature -------------------------------
+    // Empirically validated on GPIO17 (18-08-2026, see Tsic506Driver.h for
+    // the full bugfix history). tempText() returns the ready-to-display
+    // text (e.g. "22.0°C", including the degree symbol+C, as agreed)
+    // instead of a plain double property + QML formatting, by analogy
+    // with lampVoltageText()/xtalVoltageText() above.
     Q_PROPERTY(bool hasTsicData READ hasTsicData NOTIFY tsicChanged)
     Q_PROPERTY(QString tempText READ tempText NOTIFY tsicChanged)
-    // Geschiedenis voor de temperatuur-trendpagina — zelfde {t, v}-vorm als
-    // accHistory/lampHistory, maar bewust NIET op elke 10Hz-sample van de
-    // sensor gepusht (dat zou de 24u/8000-punten-begrenzing binnen enkele
-    // minuten vollopen) — zie pushTempHistoryPoint() in de .cpp voor de
+    // History for the temperature trend page — same {t, v} shape as
+    // accHistory/lampHistory, but deliberately NOT pushed on every 10Hz
+    // sample from the sensor (that would fill the 24h/8000-point cap
+    // within minutes) — see pushTempHistoryPoint() in the .cpp for the
     // throttle.
     Q_PROPERTY(QVariantList tempHistory READ tempHistory NOTIFY tempHistoryChanged)
 
-    // --- BITE-lock-detect (LPRO-101 J1-pin 6) op GPIO27 ---------------------
-    // Besloten 17-08-2026, bekabeld en gekoppeld 18-08-2026 (zie
-    // BiteLockDriver.h). Vervangt de fix-type-tegel op het Overview-scherm
-    // (fix-type blijft gewoon staan op de GPS-fix-pagina). biteLockText()
-    // geeft de al-vertaalde UI-tekst terug — "Atomic lock" (LOW/locked) of
-    // "Warm-up" (HIGH/unlocked), beide bevestigd door Wilfred 17-08-2026 —
-    // zodat QML niet zelf hoeft te vertalen.
+    // --- BITE lock detect (LPRO-101 J1 pin 6) on GPIO27 ---------------------
+    // Decided 17-08-2026, wired and connected 18-08-2026 (see
+    // BiteLockDriver.h). Replaces the fix-type tile on the Overview screen
+    // (fix type still remains on the GPS fix page). biteLockText() returns
+    // the already-translated UI text — "Atomic lock" (LOW/locked) or
+    // "Warm-up" (HIGH/unlocked), both confirmed by Wilfred 17-08-2026 —
+    // so QML doesn't have to translate it itself.
     Q_PROPERTY(bool hasBiteLockData READ hasBiteLockData NOTIFY biteLockChanged)
     Q_PROPERTY(QString biteLockText READ biteLockText NOTIFY biteLockChanged)
 
-    // --- Nauwkeurigheid-geschiedenis (trendpagina 7) ------------------------
-    // Lijst van {t: seconden-sinds-epoch (double), v: instantane Δf/f
-    // (double), avg: lopend gemiddelde Δf/f sinds het begin van de huidige
-    // ononderbroken "L"-periode (double, alleen aanwezig als er op dat
-    // moment al een gemiddelde is — zie computeAccuracyAvgValue())}, gevuld
-    // zodra er FLL-statusregels binnenkomen. Groeit vanaf het moment dat de
-    // app start (geen persistente opslag — dus bij herstart begint de
-    // geschiedenis opnieuw), begrensd op de laatste 24 uur. AccuracyTrend-
-    // Page.qml plot de "avg"-reeks (niet "v") — die is niet gekwantiseerd
-    // in stappen van 6,25e-9 zoals de rauwe instant-waarde, zie
-    // computeAccuracyAvgValue() hieronder voor het waarom.
+    // --- Accuracy history (trend page 7) ------------------------
+    // List of {t: seconds-since-epoch (double), v: instantaneous Δf/f
+    // (double), avg: running average Δf/f since the start of the current
+    // uninterrupted "L" period (double, only present if there's already an
+    // average at that moment — see computeAccuracyAvgValue())}, filled as
+    // FLL status lines come in. Grows from the moment the app starts (no
+    // persistent storage — so the history starts over on restart), capped
+    // at the last 24 hours. AccuracyTrendPage.qml plots the "avg" series
+    // (not "v") — that one isn't quantized in steps of 6.25e-9 like the
+    // raw instantaneous value, see computeAccuracyAvgValue() below for why.
     Q_PROPERTY(QVariantList accHistory READ accHistory NOTIFY accHistoryChanged)
     Q_PROPERTY(double lockStartEpoch READ lockStartEpoch NOTIFY accHistoryChanged)
 
@@ -162,28 +161,28 @@ public:
     void attachAdc(Mcp3426Adc *adc);
     void attachBiteLock(BiteLockDriver *driver);
 
-    // Handmatig de alarm-latch wissen vanuit de UI (18-08-2026, op verzoek
-    // van Wilfred — tik-functie op de ALARM LATCH-tegel, FLL-statuspagina).
-    // Stuurt gewoon "A" naar de VE2ZAZ, exact hetzelfde commando dat
-    // FllLink::beginAcquisitionPhase() ook al automatisch stuurt bij het
-    // starten van de acquisitiefase (zie FllLink.cpp) — bevestigd tegen de
-    // handleiding: "A" wist alleen de weergave-vlag, heeft geen effect op
-    // de DAC/regellus zelf, dus dit is een puur cosmetische/informatieve
-    // actie, geen risico voor de lock. Q_INVOKABLE zodat QML 'm rechtstreeks
-    // kan aanroepen als gpsdoModel.clearFllAlarm(). Geen-op als er nog geen
-    // FllLink gekoppeld is (bv. --fll niet opgegeven).
+    // Manually clear the alarm latch from the UI (18-08-2026, at
+    // Wilfred's request — tap action on the ALARM LATCH tile, FLL status
+    // page). Just sends "A" to the VE2ZAZ, the exact same command
+    // FllLink::beginAcquisitionPhase() already sends automatically when
+    // starting the acquisition phase (see FllLink.cpp) — confirmed
+    // against the manual: "A" only clears the display flag, has no effect
+    // on the DAC/control loop itself, so this is a purely cosmetic/
+    // informational action, no risk to the lock. Q_INVOKABLE so QML can
+    // call it directly as gpsdoModel.clearFllAlarm(). No-op if no FllLink
+    // is attached yet (e.g. --fll not given).
     Q_INVOKABLE void clearFllAlarm();
 
-    // Persistentie voor lampHistory (18-08-2026, n.a.v. Wilfreds terechte
-    // opmerking: 1 sample/uur heeft alleen zin als de geschiedenis een
-    // herstart overleeft — anders fragmenteert de veroudering-trend bij
-    // elke reboot/service-restart). Laadt bestaande punten uit een simpel
-    // "epoch,volt"-CSV-bestand (indien aanwezig) in m_lampHistory, en zet
-    // m_lastLampHistoryPushEpoch op het laatste geladen punt zodat de
-    // 1x/uur-throttle gewoon doorloopt vanaf waar hij gebleven was i.p.v.
-    // meteen een nieuw punt te pushen na het laden. Aanroepen VOOR
-    // attachAdc()/adc.start(), zie main.cpp. Ontbrekend bestand is geen
-    // fout — gewoon leeg beginnen (eerste run).
+    // Persistence for lampHistory (18-08-2026, following Wilfred's valid
+    // point: 1 sample/hour only makes sense if the history survives a
+    // restart — otherwise the aging trend fragments on every reboot/
+    // service restart). Loads existing points from a simple
+    // "epoch,volt" CSV file (if present) into m_lampHistory, and sets
+    // m_lastLampHistoryPushEpoch to the last loaded point so the
+    // once-per-hour throttle simply continues from where it left off
+    // instead of immediately pushing a new point right after loading.
+    // Call BEFORE attachAdc()/adc.start(), see main.cpp. A missing file
+    // is not an error — just start empty (first run).
     void loadLampHistory(const QString &path);
 
     bool hasFllData() const { return m_fllStatus.valid; }
@@ -262,140 +261,139 @@ private slots:
     void onTsicListenTimeout();
 
 private:
-    double computeAccuracyValue() const; // Δf/f als kommagetal, uit m_fllStatus
-    double computeAccuracyAvgValue() const; // lopend gemiddelde sinds huidige L-periode
+    double computeAccuracyValue() const; // Δf/f as a decimal number, from m_fllStatus
+    double computeAccuracyAvgValue() const; // running average since the current L period started
     void pushAccHistoryPoint();
     void pushSurveyInAccHistoryPoint(double epoch, double accuracyM);
     void updatePositionDeviationTrack(double latDeg, double lonDeg);
     void pushTempHistoryPoint(double celsius);
     void pushLampHistoryPoint(double voltage);
 
-    // Alleen bewaard om clearFllAlarm() de "A"-opdracht te kunnen laten
-    // sturen — geen eigendom (GpsdoModel bezit deze pointer niet), en verder
-    // puur read-only/vertaal-gebruik zoals de rest van deze klasse.
+    // Only kept so clearFllAlarm() can send the "A" command — not owned
+    // (GpsdoModel does not own this pointer), and otherwise purely
+    // read-only/translation use like the rest of this class.
     FllLink *m_fllLink = nullptr;
 
-    // Opportunistische TSic-sample-scheduler (03-09-2026, Wilfreds voorstel
-    // n.a.v. de projectbrief-analyse: 631 pariteitsfouten/378-buiten-bereik
-    // in 75s ZACwire-decodering met --fll+--gps actief, tegen 0 fouten in
-    // 75s met alleen --tsic+--bite — de FLL-/GPS-seriële-RX-bursts zijn de
-    // aannemelijke oorzaak, niet de sensor/bekabeling zelf). In plaats van
-    // continu (10Hz) te luisteren en corrupte frames achteraf te filteren,
-    // blijft Tsic506Driver normaal gepauzeerd (zie pause()/resume() in
-    // Tsic506Driver.h) en probeert onTsicScheduleTick() alleen een meting
-    // wanneer het al minstens kTsicQuietMarginS geleden is sinds de laatste
-    // FLL- (rawLineReceived, ~1x/16s) of GPS-activiteit (fixUpdated, ~1Hz).
-    // Wilfred noemde zelf dat 10Hz toch niet nodig is (grote thermische
-    // massa bij de Rb-bron) — kTsicSampleIntervalS houdt de pogingen
-    // sowieso al schaars, los van de quiet-check.
-    Tsic506Driver *m_tsicDriver = nullptr; // geen eigendom, zie m_fllLink hierboven
+    // Opportunistic TSic sample scheduler (03-09-2026, Wilfred's proposal
+    // following the project-brief analysis: 631 parity errors/378
+    // out-of-range in 75s of ZACwire decoding with --fll+--gps active,
+    // versus 0 errors in 75s with only --tsic+--bite active — the FLL/GPS
+    // serial RX bursts are the plausible cause, not the sensor/wiring
+    // itself). Instead of listening continuously (10Hz) and filtering
+    // corrupt frames afterward, Tsic506Driver stays normally paused (see
+    // pause()/resume() in Tsic506Driver.h) and onTsicScheduleTick() only
+    // attempts a measurement once at least kTsicQuietMarginS has passed
+    // since the last FLL (rawLineReceived, ~1x/16s) or GPS activity
+    // (fixUpdated, ~1Hz). Wilfred himself noted that 10Hz isn't actually
+    // needed (large thermal mass near the Rb source) — kTsicSampleIntervalS
+    // already keeps the attempts sparse regardless of the quiet check.
+    Tsic506Driver *m_tsicDriver = nullptr; // not owned, see m_fllLink above
     QTimer m_tsicScheduleTimer;
     bool m_tsicListening = false;
-    // true zodra onTsicScheduleTick() de driver voor het eerst gepauzeerd
-    // heeft — kan pas ná Tsic506Driver::start() (zie attachTsic506() in de
-    // .cpp voor waarom dat niet meteen bij het koppelen kan gebeuren).
+    // true once onTsicScheduleTick() has paused the driver for the first
+    // time — can only happen AFTER Tsic506Driver::start() (see
+    // attachTsic506() in the .cpp for why that can't happen right away at
+    // attach time).
     bool m_tsicSchedulerPrimed = false;
     double m_lastFllActivityEpoch = 0.0;
     double m_lastGpsActivityEpoch = 0.0;
-    static constexpr double kTsicSampleIntervalS = 2.0;   // hoe vaak een poging starten
-    static constexpr double kTsicQuietMarginS = 0.15;     // rust vereist sinds laatste FLL/GPS-activiteit
-    static constexpr int kTsicListenTimeoutMs = 400;       // opgeven en later opnieuw proberen als dit verstrijkt zonder geldige meting
+    static constexpr double kTsicSampleIntervalS = 2.0;   // how often to start an attempt
+    static constexpr double kTsicQuietMarginS = 0.15;     // quiet required since the last FLL/GPS activity
+    static constexpr int kTsicListenTimeoutMs = 400;       // give up and retry later if this elapses without a valid measurement
 
     FllStatus m_fllStatus;
     GpsFix m_gpsFix;
     QList<GpsSatellite> m_satellites;
 
-    // Ringbuffer van ECEF-posities (meter, omgerekend uit GpsFix::ecefXcm/
-    // Ycm/Zcm) voor de positie-deviatie-track, oudste eerst. Zie
-    // positionDeviationTrack()/updatePositionDeviationTrack() hierboven/
-    // in de .cpp.
+    // Ring buffer of ECEF positions (meters, converted from GpsFix::ecefXcm/
+    // Ycm/Zcm) for the position-deviation track, oldest first. See
+    // positionDeviationTrack()/updatePositionDeviationTrack() above/in the
+    // .cpp.
     struct EcefPointM { double xm, ym, zm; };
     QList<EcefPointM> m_ecefHistory;
     QVariantList m_positionDeviationTrack;
     static constexpr int kPositionDeviationHistoryCap = 200;
     SurveyInStatus m_surveyIn;
     QVariantList m_surveyInAccHistory;
-    // Epoch (seconden) van het laatst gepushte surveyInAccHistory-punt —
-    // throttle, zie pushSurveyInAccHistoryPoint() in de .cpp. 0 = nog nooit
-    // gepusht.
+    // Epoch (seconds) of the last pushed surveyInAccHistory point —
+    // throttle, see pushSurveyInAccHistoryPoint() in the .cpp. 0 = never
+    // pushed yet.
     double m_lastSurveyInHistoryEpoch = 0.0;
     QString m_rawFllLine;
 
-    // Lopend gemiddelde van computeAccuracyValue(), alleen opgebouwd tijdens
-    // een ononderbroken "L"-periode (reset bij elke Unlocked/Holdover — zie
-    // GpsdoModel.cpp voor het waarom). Puur software-matig, raakt de
-    // FLL-averaging-mode (M01/M02) niet aan.
+    // Running average of computeAccuracyValue(), only accumulated during
+    // an uninterrupted "L" period (reset on every Unlocked/Holdover — see
+    // GpsdoModel.cpp for why). Purely software-side, doesn't touch the
+    // FLL's own averaging mode (M01/M02).
     double m_avgAccSum = 0.0;
     qint64 m_avgAccCount = 0;
     double m_avgAccWindowStartEpoch = 0.0;
 
     QVariantList m_accHistory;
-    double m_lockStartEpoch = 0.0; // 0 = nog nooit gelockt sinds app-start
+    double m_lockStartEpoch = 0.0; // 0 = never locked since app start
 
     bool m_hasLampData = false;
     double m_lampVoltage = 0.0;
     bool m_hasXtalData = false;
     double m_xtalVoltage = 0.0;
     QVariantList m_lampHistory;
-    // Epoch (seconden) van het laatst GEPUSHTE lampHistory-punt — throttle
-    // voor pushLampHistoryPoint() (1x/uur, zie .cpp). 0 = nog nooit gepusht.
+    // Epoch (seconds) of the last PUSHED lampHistory point — throttle for
+    // pushLampHistoryPoint() (1x/hour, see .cpp). 0 = never pushed yet.
     double m_lastLampHistoryPushEpoch = 0.0;
-    // Bestandspad voor lampHistory-persistentie, gezet door loadLampHistory().
-    // Leeg = geen persistentie (bv. als loadLampHistory() nooit aangeroepen
-    // is) — pushLampHistoryPoint() slaat het wegschrijven dan gewoon over.
+    // File path for lampHistory persistence, set by loadLampHistory().
+    // Empty = no persistence (e.g. if loadLampHistory() was never called)
+    // — pushLampHistoryPoint() then simply skips writing.
     QString m_lampHistoryFilePath;
 
-    // Plausibiliteitsfilter tegen ZACwire-framing-fouten die de pariteitsbit
-    // niet vangt (zie onTsicTemperature() in de .cpp voor de volledige
-    // toelichting/bronnen). Ruim boven wat de "Base plate"-temperatuur
-    // (thermische massa: de LPRO-101-behuizing) in werkelijkheid ooit zou
-    // kunnen doen, dus raakt normale, langzame drift niet.
+    // Plausibility filter against ZACwire framing errors that the parity
+    // bit doesn't catch (see onTsicTemperature() in the .cpp for the full
+    // explanation/sources). Well above anything the "Base plate"
+    // temperature (thermal mass: the LPRO-101 housing) could realistically
+    // ever do, so normal, slow drift is unaffected.
     static constexpr double kMaxTempChangeRateCPerSec = 3.0;
 
-    // Ondergrens voor dt in de sprong-snelheidsberekening (zie
-    // onTsicTemperature() in de .cpp): temperatureRead() komt binnen via
-    // een queued cross-thread-verbinding (pigpio-callbackthread -> GUI-
-    // thread). Als de GUI-thread even vastzit (bv. door QML-rendering),
-    // worden meerdere al lang geleden verzonden signalen gebundeld
-    // afgeleverd — met maar een paar ms tussen de slot-aanroepen, terwijl
-    // de onderliggende metingen in werkelijkheid ~100ms (10Hz) uit elkaar
-    // lagen. Zonder ondergrens levert dat een kunstmatig piepklein dt op,
-    // wat een volkomen normale sprong toch over kMaxTempChangeRateCPerSec
-    // heen duwt — empirisch waargenomen (03-09-2026): een sprong van
-    // 24.88°C naar 24.91°C werd afgekeurd omdat dt maar 0.002s was. Ruim
-    // onder de nominale 100ms-sample-interval, zodat echte back-to-back
-    // metingen niet geraakt worden.
+    // Lower bound for dt in the jump-rate calculation (see
+    // onTsicTemperature() in the .cpp): temperatureRead() arrives via a
+    // queued cross-thread connection (pigpio callback thread -> GUI
+    // thread). If the GUI thread is briefly stuck (e.g. due to QML
+    // rendering), several signals sent long ago get delivered bundled
+    // together — with only a few ms between the slot calls, while the
+    // underlying measurements were actually ~100ms (10Hz) apart in
+    // reality. Without a lower bound that produces an artificially tiny
+    // dt, which pushes a perfectly normal jump over
+    // kMaxTempChangeRateCPerSec anyway — empirically observed
+    // (03-09-2026): a jump from 24.88°C to 24.91°C was rejected because dt
+    // was only 0.002s. Well below the nominal 100ms sample interval, so
+    // real back-to-back measurements aren't affected.
     static constexpr double kMinTempSampleIntervalS = 0.05;
 
-    // Noodrem tegen een permanent vastzittende foute baseline (zie
-    // onTsicTemperature() in de .cpp): als m_lastTempC ooit zelf een
-    // corrupte-maar-toevallig-pariteitsgeldige waarde was (bv. tijdens een
-    // EMI-uitbarsting), wordt elke daaropvolgende ECHTE meting tot in
-    // lengte van dagen afgewezen — de sprong terug naar de werkelijke
-    // temperatuur is zelf ook "te snel". Waargenomen op echte hardware
-    // (03-09-2026): display bleef op -10°C hangen tot een herstart. Na dit
-    // aantal opeenvolgende afwijzingen wordt de eerstvolgende meting
-    // ongeacht sprongsnelheid geaccepteerd als nieuwe baseline, zodat een
-    // herstart niet meer de enige uitweg is.
+    // Emergency brake against a permanently stuck wrong baseline (see
+    // onTsicTemperature() in the .cpp): if m_lastTempC itself was ever a
+    // corrupt-but-accidentally-parity-valid value (e.g. during an EMI
+    // burst), every subsequent REAL measurement would be rejected
+    // indefinitely — the jump back to the actual temperature is itself
+    // also "too fast". Observed on real hardware (03-09-2026): the display
+    // stayed stuck at -10°C until a restart. After this many consecutive
+    // rejections, the next measurement is accepted as the new baseline
+    // regardless of jump rate, so a restart is no longer the only way out.
     static constexpr int kMaxTsicRejectStreak = 5;
 
     bool m_hasTsicData = false;
-    // Aantal opeenvolgende door het plausibiliteitsfilter afgewezen
-    // metingen sinds de laatst geaccepteerde — zie kMaxTsicRejectStreak.
+    // Number of consecutive measurements rejected by the plausibility
+    // filter since the last accepted one — see kMaxTsicRejectStreak.
     int m_tsicRejectStreak = 0;
-    // m_lastTempC is per constructie altijd de laatst GEACCEPTEERDE waarde
-    // (zie onTsicTemperature()'s plausibiliteitsfilter in de .cpp) — een
-    // verworpen sample overschrijft 'm nooit, dus dit dient meteen ook als
-    // referentiewaarde voor de volgende sprong-check, zonder apart veld.
+    // m_lastTempC is by construction always the last ACCEPTED value (see
+    // onTsicTemperature()'s plausibility filter in the .cpp) — a rejected
+    // sample never overwrites it, so this also immediately serves as the
+    // reference value for the next jump check, with no separate field.
     double m_lastTempC = 0.0;
-    // Epoch (seconden) van de laatst GEACCEPTEERDE temperatuursample —
-    // referentie-tijdstip voor de sprong-snelheid (°C/s) in het
-    // plausibiliteitsfilter, zie onTsicTemperature() in de .cpp.
-    // 0 = nog geen enkele sample geaccepteerd.
+    // Epoch (seconds) of the last ACCEPTED temperature sample — reference
+    // timestamp for the jump rate (°C/s) in the plausibility filter, see
+    // onTsicTemperature() in the .cpp. 0 = no sample accepted yet.
     double m_lastTempAcceptEpoch = 0.0;
     QVariantList m_tempHistory;
-    // Epoch (seconden) van de laatst GEPUSHTE tempHistory-punt — throttle
-    // voor pushTempHistoryPoint(), zie .cpp. 0 = nog nooit gepusht.
+    // Epoch (seconds) of the last PUSHED tempHistory point — throttle for
+    // pushTempHistoryPoint(), see .cpp. 0 = never pushed yet.
     double m_lastTempHistoryPushEpoch = 0.0;
 
     bool m_hasBiteLockData = false;

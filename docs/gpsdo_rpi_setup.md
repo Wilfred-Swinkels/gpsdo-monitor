@@ -1,76 +1,107 @@
-# GPSDO monitor op Raspberry Pi 3B+ — hardware setup
+# GPSDO monitor on Raspberry Pi 3B+ — hardware setup
 
-Dit is stap 1: de hardware fysiek werkend krijgen (scherm, GPS, oscillator-controller). Pas daarna bouwen we de C++/Qt app.
+This is step 1: getting the hardware physically working (screen, GPS,
+oscillator controller). Only after that do we build the C++/Qt app.
 
-## Definitieve opzet
+## Final setup
 
 - Raspberry Pi 3B+
-- Waveshare HDMI-scherm **met touch**, driverboard type **HDMI-RGB21-V03** — beeld via HDMI, touch via de USB-C-poort op het board. Dat ene USB-C-poortje doet dubbel werk: het voedt het board én stuurt de touch-data als HID naar de host. Er is geen apart touch-connectortje op dit board.
-- u-blox LEA-M8T GPS-module, seriële verbinding via USB-TTL adapter
-- VE2ZAZ GPS Std FLL-controller (rubidium disciplining), seriële verbinding via USB-TTL adapter
-- GPIO-header blijft volledig vrij — geen serial erop, gereserveerd voor later (zie onderaan)
+- Waveshare HDMI screen **with touch**, driver board type
+  **HDMI-RGB21-V03** — video via HDMI, touch via the USB-C port on the
+  board. That single USB-C port does double duty: it powers the board and
+  sends the touch data as HID to the host. There is no separate touch
+  connector on this board.
+- u-blox LEA-M8T GPS module, serial connection via USB-TTL adapter
+- VE2ZAZ GPS Std FLL controller (rubidium disciplining), serial connection
+  via USB-TTL adapter
+- GPIO header stays completely free — no serial on it, reserved for later
+  (see below)
 
-Omdat het scherm via HDMI gaat i.p.v. DPI, is er geen overlay-gedoe meer nodig voor het beeld, en blijft de GPIO-header helemaal vrij. Touch + beide seriële adapters gebruiken samen 3 van de 4 USB-poorten van de 3B+ — geen hub nodig.
+Because the screen goes via HDMI instead of DPI, there's no overlay
+hassle needed for the video anymore, and the GPIO header stays entirely
+free. Touch + both serial adapters together use 3 of the 3B+'s 4 USB
+ports — no hub needed.
 
-## Onderdelenlijst
+## Parts list
 
-**Al bepaald:**
+**Already decided:**
 - Raspberry Pi 3B+
-- Waveshare HDMI-scherm met touch (HDMI-RGB21-V03 driverboard: HDMI-kabel voor beeld + één USB-C-kabel voor stroom + touch samen)
-- u-blox LEA-M8T GPS-module
-- VE2ZAZ GPS Std FLL-controller
+- Waveshare HDMI screen with touch (HDMI-RGB21-V03 driver board: HDMI
+  cable for video + one USB-C cable for power + touch together)
+- u-blox LEA-M8T GPS module
+- VE2ZAZ GPS Std FLL controller
 
-**Nog nodig:**
-- microSD-kaart, 16-32GB, class 10/A1
-- 5V voeding voor de 3B+ (micro-USB, minimaal 2.5A)
-- HDMI-kabel (de 3B+ heeft een volledige HDMI-poort, dus een gewone kabel volstaat)
-- USB-C-naar-USB-A kabel, van het driverboard naar een USB-poort van de Pi (stroom + touch in één)
-- 2× USB-naar-TTL-serial adapter (bv. FTDI FT232RL of CP2102-gebaseerd) — één voor de GPS, één voor de FLL-controller
-- Ethernet-kabel (optioneel maar aan te raden voor een vast opgesteld instrument — stabieler dan wifi voor iets dat 24/7 blijft draaien)
+**Still needed:**
+- microSD card, 16-32GB, class 10/A1
+- 5V power supply for the 3B+ (micro-USB, at least 2.5A)
+- HDMI cable (the 3B+ has a full-size HDMI port, so a regular cable is
+  fine)
+- USB-C-to-USB-A cable, from the driver board to a USB port on the Pi
+  (power + touch in one)
+- 2× USB-to-TTL-serial adapter (e.g. FTDI FT232RL or CP2102-based) — one
+  for the GPS, one for the FLL controller
+- Ethernet cable (optional but recommended for a permanently installed
+  instrument — more stable than wifi for something that runs 24/7)
 
-## Stap 1 — OS flashen
+## Step 1 — Flash the OS
 
-1. Download Raspberry Pi Imager (raspberrypi.com/software) en kies **Raspberry Pi OS Lite (64-bit)** — je hebt geen desktopomgeving nodig, de Qt-app draait straks direct op het scherm via KMS/DRM.
-2. Gebruik de geavanceerde opties (tandwiel-icoon) om alvast hostname, SSH (aanzetten), en wifi-gegevens in te stellen, zodat de Pi headless opstart (of sluit straks gewoon de Ethernet-kabel aan).
-3. Flash naar de microSD-kaart.
+1. Download Raspberry Pi Imager (raspberrypi.com/software) and choose
+   **Raspberry Pi OS Lite (64-bit)** — you don't need a desktop
+   environment, the Qt app will run directly on the screen via KMS/DRM.
+2. Use the advanced options (gear icon) to set the hostname, SSH (enable
+   it), and wifi credentials up front, so the Pi boots up headless (or
+   just plug in the Ethernet cable later instead).
+3. Flash to the microSD card.
 
-## Stap 2 — Eerste boot en basis-updates
+## Step 2 — First boot and basic updates
 
 ```bash
-ssh <gebruikersnaam>@<hostname>.local
+ssh <username>@<hostname>.local
 sudo apt update && sudo apt full-upgrade -y
 sudo apt install -y build-essential cmake git
 sudo reboot
 ```
 
-## Stap 3 — HDMI-scherm
+## Step 3 — HDMI screen
 
-Grotendeels plug-and-play: sluit het scherm aan, de Pi zou automatisch de juiste resolutie moeten detecteren via EDID. Mocht het beeld niet kloppen (verkeerde resolutie, zwarte randen), dan is dat op te lossen met `hdmi_force_hotplug=1` en een expliciete `hdmi_mode`/`hdmi_group` in `/boot/firmware/config.txt` — maar begin gewoon zonder, negen van de tien keer werkt het meteen goed.
+Mostly plug-and-play: connect the screen, the Pi should automatically
+detect the right resolution via EDID. If the picture isn't right (wrong
+resolution, black borders), that can be fixed with `hdmi_force_hotplug=1`
+and an explicit `hdmi_mode`/`hdmi_group` in `/boot/firmware/config.txt` —
+but just start without it, nine times out of ten it works right away.
 
-Zodra je het exacte modelnummer van het scherm hebt, kan ik hier de precieze resolutie-instellingen aan toevoegen als het automatisch detecteren niet lukt.
+Once you have the exact model number of the screen, I can add the precise
+resolution settings here in case automatic detection doesn't work.
 
-## Stap 4 — Touch verifiëren
+## Step 4 — Verify touch
 
-Sluit de USB-C-kabel van het driverboard aan op een vrije USB-poort van de Pi (dit voedt tegelijk het board).
+Connect the driver board's USB-C cable to a free USB port on the Pi (this
+powers the board at the same time).
 
 ```bash
 lsusb
 ```
-Controleer eerst of er een nieuw USB-device verschijnt zodra je deze kabel aansluit — dat bevestigt dat de touch-bridge op dit board werkt.
+First check whether a new USB device appears as soon as you plug in this
+cable — that confirms the touch bridge on this board works.
 
 ```bash
 sudo apt install -y evtest
 sudo evtest
 ```
-Kies het touch-device van het scherm uit de lijst en tik erop — je zou event-regels moeten zien verschijnen. Zie je in `lsusb` geen nieuw device verschijnen, dan mist deze boardrevisie de touch-bridge en werkt touch niet via deze weg.
+Pick the screen's touch device from the list and tap it — you should see
+event lines appear. If no new device shows up in `lsusb`, this board
+revision is missing the touch bridge and touch won't work this way.
 
-## Stap 5 — Seriële apparaten aansluiten en identificeren
+## Step 5 — Connect and identify the serial devices
 
-1. Sluit beide USB-TTL adapters rechtstreeks aan op twee van de vier USB-poorten van de 3B+.
-2. Bekabel:
-   - **GPS (LEA-M8T):** adapter TX → module RX, adapter RX → module TX, GND gemeenschappelijk. De module is 3.3V TTL.
-   - **FLL-controller (VE2ZAZ):** zelfde principe, TTL-niveaus dus rechtstreeks op de adapter, geen inverter nodig.
-3. Zoek uit welke adapter welk device-node krijgt:
+1. Connect both USB-TTL adapters directly to two of the 3B+'s four USB
+   ports.
+2. Wiring:
+   - **GPS (LEA-M8T):** adapter TX → module RX, adapter RX → module TX,
+     common GND. The module is 3.3V TTL.
+   - **FLL controller (VE2ZAZ):** same principle, TTL levels so directly
+     on the adapter, no inverter needed.
+3. Find out which adapter gets which device node:
 
 ```bash
 ls /dev/ttyUSB*
@@ -78,32 +109,46 @@ udevadm info -a -n /dev/ttyUSB0 | grep -i serial
 udevadm info -a -n /dev/ttyUSB1 | grep -i serial
 ```
 
-   Adapters met een FTDI/CP2102-chip hebben vaak een uniek serienummer — daarmee kun je straks een vaste udev-rule maken (`/dev/gps-uart`, `/dev/fll-uart`) zodat de toewijzing niet wisselt na reboot, ongeacht welke poort je gebruikt.
+   Adapters with an FTDI/CP2102 chip often have a unique serial number —
+   that lets you later create a fixed udev rule (`/dev/gps-uart`,
+   `/dev/fll-uart`) so the assignment doesn't change after a reboot,
+   regardless of which port you use.
 
-4. Test de GPS (standaard 9600 baud, NMEA):
+4. Test the GPS (standard 9600 baud, NMEA):
 
 ```bash
 sudo apt install -y minicom
 minicom -D /dev/ttyUSB0 -b 9600
 ```
-   Je zou `$GPGGA`/`$GPRMC`-achtige regels moeten zien.
+   You should see `$GPGGA`/`$GPRMC`-like lines.
 
-5. Test de FLL-controller (4800 baud, 8N1):
+5. Test the FLL controller (4800 baud, 8N1):
 
 ```bash
 minicom -D /dev/ttyUSB1 -b 4800
 ```
-   Typ `V` + Enter voor de firmwareversie, of `P` voor de parameterstring, om te bevestigen dat de link werkt. Elke 16 seconden zou je vanzelf een status-regel (`L | U | ...`) moeten zien binnenkomen.
+   Type `V` + Enter for the firmware version, or `P` for the parameter
+   string, to confirm the link works. Every 16 seconds you should
+   automatically see a status line (`L | U | ...`) come in.
 
-## De vrije GPIO-header — voor later
+## The free GPIO header — for later
 
-Omdat het scherm nu geen GPIO gebruikt, houd je de volledige 40-pins header vrij. Niet nodig voor de basisversie van dit project — je hebt touch, dus normale navigatie kan gewoon via het scherm — maar handig als reserve. Opties die met de vrije GPIO-pinnen open blijven staan:
-- Fysieke knoppen of een rotary encoder om door de UI te navigeren.
-- Status-LED's (bv. los knipperend lock-signaal, onafhankelijk van het scherm).
-- De 1PPS-uitgang van de GPS op een GPIO-pin, voor kernel-PPS-precisie als je later een NTP-server op deze Pi wilt draaien.
+Because the screen doesn't use GPIO now, you keep the full 40-pin header
+free. Not needed for the basic version of this project — you have touch,
+so normal navigation can just go through the screen — but handy as a
+reserve. Options that stay open with the free GPIO pins:
+- Physical buttons or a rotary encoder to navigate the UI.
+- Status LEDs (e.g. a separate blinking lock signal, independent of the
+  screen).
+- The GPS's 1PPS output on a GPIO pin, for kernel-PPS precision if you
+  want to run an NTP server on this Pi later.
 
-Dit hoeft nu nog niet ingevuld te worden — puur zodat je weet dat de ruimte er nog is.
+This doesn't need to be filled in now — purely so you know the room is
+still there.
 
-## Klaar voor de volgende stap
+## Ready for the next step
 
-Zodra het scherm beeld + touch geeft en beide seriële links bevestigd werken, gaan we over op de eigenlijke C++/Qt Quick applicatie: seriële parsers voor UBX (GPS) en de FLL-status-string, en de touch-UI met skyplot, klok en statustegels.
+Once the screen shows video + touch and both serial links are confirmed
+working, we move on to the actual C++/Qt Quick application: serial
+parsers for UBX (GPS) and the FLL status string, and the touch UI with
+skyplot, clock and status tiles.

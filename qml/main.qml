@@ -1,32 +1,32 @@
 import QtQuick 2.15
 import QtQuick.Window 2.15
 
-// main.qml — LCARS-stijl kaderwerk (header/rail/footer + swipebare
-// pagina's) rond de 8 pagina's van de UI. Bewust een gewone Window i.p.v.
-// ApplicationWindow, en anchors i.p.v. Column/Layout (geen impliciete-
-// hoogte-circulariteit), en geen QtQuick.Controls (paginanavigatie hieronder
-// is met een kale ListView opgebouwd i.p.v. SwipeView) — zie de projectbrief
-// voor de volledige motivatie.
+// main.qml — LCARS-style frame (header/rail/footer + swipeable pages)
+// around the 8 pages of the UI. Deliberately a plain Window instead of
+// ApplicationWindow, and anchors instead of Column/Layout (no implicit-
+// height circularity), and no QtQuick.Controls (page navigation below is
+// built with a bare ListView instead of SwipeView) — see the project
+// brief for the full rationale.
 //
-// Kleuren/lettertypen 1-op-1 overgenomen uit de bestaande HTML-mockup
-// (gpsdo_lcars_720.html). TODO: Antonio/Oswald/Ubuntu Mono zijn nog niet
-// lokaal gebundeld voor de Pi — voorlopig systeem-fonts.
+// Colors/fonts carried over 1-to-1 from the existing HTML mockup
+// (gpsdo_lcars_720.html). TODO: Antonio/Oswald/Ubuntu Mono are not yet
+// bundled locally for the Pi — using system fonts for now.
 //
-// BELANGRIJK — schaling: het ontwerp is getekend op 720x720, maar onder
-// eglfs (fullscreen KMS) negeert Qt de hier opgegeven width/height meestal
-// toch en maakt het venster exact zo groot als het scherm dat de Pi
-// detecteert. `uiScale` (= werkelijke breedte / 720) compenseert dat: alle
-// afmetingen in dit bestand en in de losse paginabestanden zijn hiermee
-// vermenigvuldigd. Zie eerdere versies van dit bestand / de projectbrief
-// voor de volledige geschiedenis (afgekapte titel, overlappende tegels,
-// een per ongeluk verzonnen verticale balk links — allemaal hierdoor oa.
-// veroorzaakt en opgelost).
+// IMPORTANT — scaling: the design was drawn at 720x720, but under eglfs
+// (fullscreen KMS) Qt usually ignores the width/height given here anyway
+// and makes the window exactly as big as the screen the Pi detects.
+// `uiScale` (= actual width / 720) compensates for that: all dimensions
+// in this file and in the separate page files are multiplied by it. See
+// earlier versions of this file / the project brief for the full history
+// (clipped title, overlapping tiles, an accidentally invented vertical
+// bar on the left — all caused and fixed by this, among other things).
 //
-// Paginanavigatie: elke pagina is een los .qml-bestand, hier ingeladen via
-// een Component + Loader per ListView-delegate (i.p.v. alle 8 pagina's
-// altijd volledig te instantiëren) — de niet-zichtbare pagina's bestaan dus
-// pas zodra je er voorbij swipet. Voetnoot-stippen onderin volgen/sturen de
-// huidige pagina, exact zoals de HTML-mockup dat met .dot/.dot.active deed.
+// Page navigation: each page is a separate .qml file, loaded here via a
+// Component + Loader per ListView delegate (instead of always fully
+// instantiating all 8 pages) — the non-visible pages therefore only come
+// into existence once you swipe past them. The footer dots at the bottom
+// follow/control the current page, exactly like the HTML mockup did with
+// .dot/.dot.active.
 
 Window {
     id: root
@@ -38,7 +38,7 @@ Window {
 
     readonly property real uiScale: width / 720
 
-    // --- LCARS-kleuren, uit de bestaande HTML-mockup overgenomen -----------
+    // --- LCARS colors, carried over from the existing HTML mockup ----------
     readonly property color colBg: "#000000"
     readonly property color colSurface: "#0d0f14"
     readonly property color colTile: "#1b1e29"
@@ -63,9 +63,9 @@ Window {
         }
     }
 
-    // --- Live klok (header) — UTC, met datum eronder, zoals de mockup's
-    // #clockTime/#clockDate (die gebruiken expliciet getUTCHours() e.d.,
-    // niet de lokale systeemtijd van de Pi).
+    // --- Live clock (header) — UTC, with the date underneath, like the
+    // mockup's #clockTime/#clockDate (which explicitly use getUTCHours()
+    // etc., not the Pi's local system time).
     function pad2(n) { return (n < 10 ? "0" : "") + n }
     property date headerNow: new Date()
     Timer {
@@ -79,25 +79,25 @@ Window {
     readonly property string clockDateText:
         root.headerNow.getUTCFullYear() + "-" + root.pad2(root.headerNow.getUTCMonth() + 1) + "-" + root.pad2(root.headerNow.getUTCDate()) + " UTC"
 
-    // --- content: alle zichtbare UI, in één Item zodat het scherm 180°
-    // gedraaid gemonteerd kan worden (fysieke montage-oriëntatie, 18-08-2026
-    // op Wilfreds verzoek). `Window` zelf is geen Item en kan dus niet
-    // roteren — vandaar deze wrapper i.p.v. `rotation` rechtstreeks op
-    // `root`. Qt Quick past de transform van een Item ook toe op
-    // hit-testing van touch/mouse-events, dus swipes/taps op de ListView
-    // hieronder en alle MouseAreas blijven gewoon correct werken t.o.v. wat
-    // je op het (nu rechtop hangende) scherm ziet — geen aparte
-    // touch-coördinaten-transformatie op OS-niveau nodig.
+    // --- content: all visible UI, in one Item so the screen can be mounted
+    // rotated 180° (physical mounting orientation, 2026-08-18 at Wilfred's
+    // request). `Window` itself is not an Item and therefore can't rotate —
+    // hence this wrapper instead of applying `rotation` directly to `root`.
+    // Qt Quick also applies an Item's transform to hit-testing of
+    // touch/mouse events, so swipes/taps on the ListView below and all
+    // MouseAreas keep working correctly relative to what you see on the
+    // (now upright-mounted) screen — no separate touch-coordinate
+    // transform needed at the OS level.
     Item {
         id: content
         anchors.fill: parent
         rotation: 180
 
-    // --- Achtergrond: hoek-gloed + fijn technisch grid + sterrenveld -------
-    // Zelfde "dual-direction gradient"-truc als de HTML-mockup: rust-gloed
-    // linksboven, ijsblauwe gloed rechtsboven/rechtsonder/linksonder, plus
-    // een zwak 40px-raster. Statisch getekend (geen doorlopende animatie),
-    // dus goedkoop voor de Pi.
+    // --- Background: corner glow + fine technical grid + starfield -------
+    // Same "dual-direction gradient" trick as the HTML mockup: amber glow
+    // top-left, ice-blue glow top-right/bottom-right/bottom-left, plus a
+    // faint 40px grid. Drawn statically (no continuous animation), so
+    // cheap for the Pi.
     BackgroundGlow {
         anchors.fill: parent
         colGold: root.colGold
@@ -109,20 +109,20 @@ Window {
     }
 
     // --- Header ------------------------------------------------------------
-    // Herbouwd naar de ECHTE mockup-opzet (".hdr"/".hdr-elbow"/".hdr-title"/
-    // ".hdr-clock") — dit was eerder abusievelijk een vólle gouden balk met
-    // donkere tekst; de mockup is juist een DONKERE balk (surface-kleur) met
-    // een klein donker "elleboog"-blokje met een gouden accent, en een
-    // tweekleurige titel (GPSDO in goud, MONITOR in ijsblauw).
+    // Rebuilt to match the ACTUAL mockup layout (".hdr"/".hdr-elbow"/
+    // ".hdr-title"/".hdr-clock") — this was previously, mistakenly, a
+    // solid gold bar with dark text; the mockup is actually a DARK bar
+    // (surface color) with a small dark "elbow" block with a gold accent,
+    // and a two-color title (GPSDO in gold, MONITOR in ice blue).
     //
-    // Kanttekening: CSS's "border-radius:32px 0 0 0" rondt alleen de
-    // linkerbovenhoek af; QML's Rectangle.radius kent geen per-hoek-
-    // varianten zonder een nieuwere Qt6-minorversie-API te gebruiken (bewust
-    // vermeden, zie projectbrief) — hier daarom een bescheiden radius op
-    // alle 4 hoeken van het elleboog-blokje i.p.v. exact 1 hoek. Verder:
-    // de mockup's "SIM data"-knipperlampje is een demo-only indicator (er
-    // wordt daar nep-data gesimuleerd) en dus bewust weggelaten — deze app
-    // praat met echte hardware.
+    // Note: CSS's "border-radius:32px 0 0 0" only rounds the top-left
+    // corner; QML's Rectangle.radius has no per-corner variants without
+    // using a newer Qt6 minor-version API (deliberately avoided, see
+    // project brief) — hence a modest radius on all 4 corners of the
+    // elbow block instead of exactly 1 corner. Also: the mockup's "SIM
+    // data" blinking indicator is a demo-only indicator (fake data is
+    // simulated there) and is therefore deliberately omitted — this app
+    // talks to real hardware.
     Rectangle {
         id: header
         anchors.top: parent.top
@@ -132,7 +132,7 @@ Window {
         color: colSurface
         z: 1
 
-        // --- elleboog: klein donker blokje met een goud->ijs accentbalkje ---
+        // --- elbow: small dark block with a gold->ice accent bar ---
         Rectangle {
             id: hdrElbow
             anchors.left: parent.left
@@ -158,7 +158,7 @@ Window {
             }
         }
 
-        // --- titel: "GPSDO" (goud) + "MONITOR" (ijsblauw) --------------------
+        // --- title: "GPSDO" (gold) + "MONITOR" (ice blue) --------------------
         Row {
             id: titleRow
             anchors.left: hdrElbow.right
@@ -184,7 +184,7 @@ Window {
             }
         }
 
-        // --- klok: UTC-tijd + datum, rechts, eigen donker vlak ---------------
+        // --- clock: UTC time + date, right side, own dark panel ---------------
         Rectangle {
             id: hdrClock
             anchors.right: parent.right
@@ -220,7 +220,7 @@ Window {
         }
     }
 
-    // --- Header-rail: dunne horizontale gradiëntlijn onder de header -----
+    // --- Header rail: thin horizontal gradient line below the header -----
     Rectangle {
         id: headerRail
         anchors.top: header.bottom
@@ -236,7 +236,7 @@ Window {
         }
     }
 
-    // --- Footer: paginadots ------------------------------------------------
+    // --- Footer: page dots ------------------------------------------------
     Rectangle {
         id: footer
         anchors.left: parent.left
@@ -272,7 +272,7 @@ Window {
         }
     }
 
-    // --- Swipebare pagina's --------------------------------------------
+    // --- Swipeable pages --------------------------------------------
     ListView {
         id: pagesList
         anchors.top: headerRail.bottom
@@ -299,10 +299,10 @@ Window {
             }
         }
     }
-    } // einde content-wrapper (180°-rotatie)
+    } // end of content wrapper (180° rotation)
 
-    // Elke pagina als los Component (lazy — pas gebouwd zodra je er
-    // voorbij swipet), met dezelfde kleuren/uiScale-props als de tegels.
+    // Each page as a separate Component (lazy — only built once you swipe
+    // past it), with the same colors/uiScale props as the tiles.
     property var pageComponents: [
         overviewComp, skyplotComp, fllStateComp, gpsFixComp,
         chronoAnalogComp, chronoDigitalComp, accTrendComp, lampAgingComp,

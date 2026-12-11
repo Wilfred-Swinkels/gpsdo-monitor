@@ -1,14 +1,14 @@
 // Tsic506Driver.cpp
 //
-// Zie Tsic506Driver.h voor de volledige protocol-uitleg en bronvermelding.
+// See Tsic506Driver.h for the full protocol explanation and source references.
 //
-// Net als Mcp3426Adc heeft deze klasse een eigen QThread, maar om een
-// andere reden: hier is het niet om blokkerende I/O van de QML/UI-thread
-// weg te houden, maar omdat pigpio's edge-interrupt-callback sowieso op
-// zijn EIGEN (niet-Qt) achtergrondthread draait, onafhankelijk van welke
-// thread start()/stop() aanroept. m_thread bestaat vooral zodat deze
-// QObject niet op de aanroepende (UI-)thread hoeft te leven, consistent
-// met de andere driver-klassen in deze codebase.
+// Just like Mcp3426Adc, this class has its own QThread, but for a
+// different reason: here it's not about keeping blocking I/O off the
+// QML/UI thread, but because pigpio's edge-interrupt callback runs on its
+// OWN (non-Qt) background thread regardless, independent of which thread
+// calls start()/stop(). m_thread mainly exists so this QObject doesn't
+// have to live on the calling (UI) thread, consistent with the other
+// driver classes in this codebase.
 
 #include "Tsic506Driver.h"
 #include "PigpioGuard.h"
@@ -30,53 +30,52 @@ void Tsic506Driver::start(int gpioPin) {
     m_gpioPin = gpioPin;
     resetFrameState();
 
-    // gpioInitialise()/gpioCfgClock() zijn PROCES-globaal, niet per-
-    // instantie — sinds BiteLockDriver (18-08-2026) er als tweede pigpio-
-    // gebruiker in hetzelfde proces bij kwam, lopen die twee via de
-    // gedeelde, ref-getelde PigpioGuard i.p.v. hier rechtstreeks
-    // gpioInitialise()/gpioTerminate() aan te roepen — zie PigpioGuard.h
-    // voor het waarom (een los gpioTerminate() vanuit de ene driver zou
-    // anders ook de andere driver stilletjes afsluiten). Het 1µs-DMA-
-    // sample-interval-experiment (was hier eerst een losse gpioCfgClock()-
-    // aanroep, zie de projectbrief voor de motivatie — nog NIET empirisch
-    // bevestigd of dit daadwerkelijk helpt) zit nu in PigpioGuard::acquire(),
-    // vóór de eerste gpioInitialise() in het proces.
+    // gpioInitialise()/gpioCfgClock() are PROCESS-global, not per instance
+    // — since BiteLockDriver (18-08-2026) joined as a second pigpio user in
+    // the same process, these two go through the shared, ref-counted
+    // PigpioGuard instead of calling gpioInitialise()/gpioTerminate()
+    // directly here — see PigpioGuard.h for why (an isolated
+    // gpioTerminate() from one driver would otherwise silently shut down
+    // the other driver too). The 1µs DMA sample-interval experiment (used
+    // to be a standalone gpioCfgClock() call here, see the project brief
+    // for the motivation — not yet empirically confirmed whether this
+    // actually helps) now lives in PigpioGuard::acquire(), before the
+    // first gpioInitialise() in the process.
     if (!PigpioGuard::acquire()) {
         emit errorOccurred(QStringLiteral(
-            "pigpio-initialisatie faalde — draait dit proces als root, en is "
-            "de pigpiod-daemon (indien geïnstalleerd) uitgeschakeld?"));
+            "pigpio initialization failed — is this process running as root, and is "
+            "the pigpiod daemon (if installed) disabled?"));
         return;
     }
     m_pigpioReady = true;
 
     gpioSetMode(m_gpioPin, PI_INPUT);
 
-    // Bugfix (18-08-2026), gevonden bij Wilfreds eerste hardwaretest: dit
-    // registreerde oorspronkelijk gpioSetISRFuncEx(). Die functie gebruikt
-    // intern het Linux sysfs-GPIO-mechanisme (schrijft naar
-    // /sys/class/gpio/export om een echte kernel-interrupt te krijgen —
-    // zie pigpio's eigen documentatie: "The underlying Linux sysfs GPIO
-    // interface is used to provide the interrupt services"). Op Raspberry
-    // Pi OS Bookworm (kernel 6.6.x — exact wat op deze Pi 3B+ draait) is
-    // die sysfs-export kapot: schrijven naar /sys/class/gpio/export geeft
-    // "Invalid argument" (dmesg: "export_store: invalid GPIO N"), een
-    // bekend, door Raspberry Pi (nog) niet opgelost kernelprobleem dat
-    // meerdere GPIO-libraries raakt (pigpio, wiringPi). Vandaar de "kon
-    // geen interrupt-handler registreren"-foutmelding.
-    // gpioSetAlertFuncEx() is het juiste alternatief: pigpio's eigen
-    // DMA-gebaseerde GPIO-sampling, gebruikt geen sysfs — dit was ook
-    // altijd al het ontwerp-idee (zie de doc-comments hierboven/in de .h:
-    // "DMA-based edge-timestamping"), alleen implementeerde de code per
-    // ongeluk de sysfs-ISR-route i.p.v. de DMA-route. gpioSetAlertFuncEx()
-    // rapporteert sowieso beide flanken (geen EITHER_EDGE-parameter nodig)
-    // en heeft dezelfde callback-signatuur (gpio, level, tick, userdata),
-    // dus isrTrampoline()/handleEdge() hoeven niet aangepast te worden. De
-    // stilte-watchdog (level=PI_TIMEOUT, zie handleEdge()) zat bij
-    // gpioSetISRFuncEx() ingebakken in dezelfde aanroep, maar is bij
-    // gpioSetAlertFuncEx() een apart mechanisme — vandaar de losse
-    // gpioSetWatchdog()-aanroep hieronder.
+    // Bugfix (18-08-2026), found during Wilfred's first hardware test: this
+    // originally registered gpioSetISRFuncEx(). That function internally
+    // uses the Linux sysfs GPIO mechanism (writes to
+    // /sys/class/gpio/export to get a real kernel interrupt — see pigpio's
+    // own documentation: "The underlying Linux sysfs GPIO interface is
+    // used to provide the interrupt services"). On Raspberry Pi OS Bookworm
+    // (kernel 6.6.x — exactly what runs on this Pi 3B+), that sysfs export
+    // is broken: writing to /sys/class/gpio/export gives "Invalid argument"
+    // (dmesg: "export_store: invalid GPIO N"), a known kernel issue (not
+    // yet fixed by Raspberry Pi) affecting multiple GPIO libraries (pigpio,
+    // wiringPi). Hence the "could not register interrupt handler" error.
+    // gpioSetAlertFuncEx() is the correct alternative: pigpio's own
+    // DMA-based GPIO sampling, uses no sysfs — this was also always the
+    // original design intent (see the doc comments above/in the .h:
+    // "DMA-based edge-timestamping"), the code just accidentally
+    // implemented the sysfs ISR route instead of the DMA route.
+    // gpioSetAlertFuncEx() reports both edges regardless (no EITHER_EDGE
+    // parameter needed) and has the same callback signature (gpio, level,
+    // tick, userdata), so isrTrampoline()/handleEdge() didn't need to
+    // change. The silence watchdog (level=PI_TIMEOUT, see handleEdge())
+    // was built into the same call for gpioSetISRFuncEx(), but is a
+    // separate mechanism for gpioSetAlertFuncEx() — hence the standalone
+    // gpioSetWatchdog() call below.
     if (gpioSetAlertFuncEx(m_gpioPin, &Tsic506Driver::isrTrampoline, this) < 0) {
-        emit errorOccurred(QStringLiteral("kon geen edge-callback registreren op GPIO %1")
+        emit errorOccurred(QStringLiteral("could not register edge callback on GPIO %1")
                                 .arg(m_gpioPin));
         return;
     }
@@ -112,10 +111,10 @@ void Tsic506Driver::stop() {
     }
 }
 
-// Statische C-stijl trampoline, zoals pigpio's gpioSetAlertFuncEx() vereist
-// (zelfde signatuur als gpioSetISRFuncEx() had, dus deze functie zelf hoefde
-// niet te wijzigen bij de bugfix hierboven) — userData is de
-// Tsic506Driver-instantie (meegegeven in start()).
+// Static C-style trampoline, as required by pigpio's gpioSetAlertFuncEx()
+// (same signature gpioSetISRFuncEx() had, so this function itself didn't
+// need to change for the bugfix above) — userData is the Tsic506Driver
+// instance (passed in start()).
 void Tsic506Driver::isrTrampoline(int gpio, int level, quint32 tick, void *userData) {
     Q_UNUSED(gpio);
     auto *self = static_cast<Tsic506Driver *>(userData);
@@ -123,71 +122,70 @@ void Tsic506Driver::isrTrampoline(int gpio, int level, quint32 tick, void *userD
         self->handleEdge(level, tick);
 }
 
-// Draait op pigpio's eigen callbackthread, NIET op m_thread. pigpio
-// garandeert dat opeenvolgende callbacks voor dezelfde GPIO niet
-// overlappend/gelijktijdig binnenkomen, dus de bit-/pakket-state hieronder
-// heeft bewust geen mutex nodig (single-threaded toegang, alleen niet
-// vanaf de thread die je zou verwachten).
+// Runs on pigpio's own callback thread, NOT on m_thread. pigpio guarantees
+// that consecutive callbacks for the same GPIO never arrive overlapping/
+// concurrently, so the bit/packet state below deliberately needs no mutex
+// (single-threaded access, just not from the thread you'd expect).
 //
-// Leerpunt (18-08-2026), teruggedraaid na een mislukt experiment: op basis
-// van een werkende BASCOM/ATmega-referentie-implementatie (Wilfred) is hier
-// kort een "wacht na de valflank exact Tstrobe µs via gpioDelay(), bemonster
-// dan het huidige pinniveau via gpioRead()"-aanpak geprobeerd, i.p.v. de
-// duur-meting hieronder. Dat werkte op de ATmega omdat `Config Int0 =
-// Falling` daar een ECHTE, synchrone hardware-interrupt is — de ISR vuurt
-// exact op het moment van de flank, dus "Tstrobe wachten na binnenkomst"
-// betekent ook echt "Tstrobe na de fysieke flank". `gpioSetAlertFuncEx()`
-// garandeert dat NIET: pigpio's eigen documentatie zegt expliciet dat de
-// callbackthread maar "nominally 1000 times per second" getriggerd wordt en
-// callbacks in batches afgeleverd worden — dus tegen de tijd dat onze
-// callback met level==0 binnenkomt, kan de ECHTE valflank allang (tot ~1ms)
-// in het verleden liggen. `gpioDelay()` wacht vanaf DAT moment (nu), niet
-// vanaf de fysieke flank — dus de daaropvolgende `gpioRead()` bemonsterde in
-// de praktijk een willekeurig, niet-gesynchroniseerd moment. Resultaat:
-// vrijwel alle frames corrupt (erger dan de oorspronkelijke fout). Direct
-// teruggedraaid naar de aanpak hieronder.
-// De duur-meting (valflank-tick tót stijgflank-tick, vergeleken met
-// 1,5×Tstrobe) heeft dit probleem NIET: pigpio's `tick`-waarde is de
-// werkelijke DMA-sample-timestamp op het moment van de flank zelf, dus een
-// verschil tussen twee ticks blijft correct ongeacht hoe laat de callback
-// die ticks aan ons aflevert. Dát maakt duur-meting de juiste aanpak in
-// combinatie met `gpioSetAlertFuncEx()` — de resterende foutfrequentie (zie
-// projectbrief) is dus waarschijnlijk ruis/pull-up-gerelateerd, niet een
-// architectuurfout in de meetmethode zelf.
+// Lesson learned (18-08-2026), reverted after a failed experiment: based
+// on a working BASCOM/ATmega reference implementation (Wilfred), a "wait
+// exactly Tstrobe µs after the falling edge via gpioDelay(), then sample
+// the current pin level via gpioRead()" approach was briefly tried here,
+// instead of the duration measurement below. That worked on the ATmega
+// because `Config Int0 = Falling` there is a REAL, synchronous hardware
+// interrupt — the ISR fires exactly at the moment of the edge, so "wait
+// Tstrobe after arrival" really does mean "Tstrobe after the physical
+// edge." `gpioSetAlertFuncEx()` does NOT guarantee that: pigpio's own
+// documentation explicitly states that the callback thread is only
+// triggered "nominally 1000 times per second" and delivers callbacks in
+// batches — so by the time our callback arrives with level==0, the REAL
+// falling edge may already be up to ~1ms in the past. `gpioDelay()` waits
+// from THAT moment (now), not from the physical edge — so the subsequent
+// `gpioRead()` in practice sampled a random, unsynchronized moment.
+// Result: almost all frames corrupt (worse than the original bug).
+// Immediately reverted to the approach below.
+// The duration measurement (falling-edge tick to rising-edge tick,
+// compared against 1.5×Tstrobe) does NOT have this problem: pigpio's
+// `tick` value is the actual DMA sample timestamp at the moment of the
+// edge itself, so a difference between two ticks stays correct regardless
+// of how late the callback delivers those ticks to us. That's what makes
+// duration measurement the right approach in combination with
+// `gpioSetAlertFuncEx()` — the remaining error rate (see project brief) is
+// therefore probably noise/pull-up related, not an architectural flaw in
+// the measurement method itself.
 void Tsic506Driver::handleEdge(int level, quint32 tick) {
     if (level == PI_TIMEOUT) {
-        // pigpio-watchdog: kWatchdogTimeoutMs geen edge gezien. Frame
-        // resetten (voorkomt dat een halverwege afgebroken transmissie de
-        // volgende laat mislukken) en de gebruiker laten weten dat er
-        // niets binnenkomt.
+        // pigpio watchdog: no edge seen for kWatchdogTimeoutMs. Reset the
+        // frame (prevents a half-finished transmission from breaking the
+        // next one) and let the user know nothing is coming in.
         const bool wasIdle = (m_bitState == BitState::Idle && m_packetIndex == 0);
         resetFrameState();
         if (!wasIdle) {
             emit errorOccurred(QStringLiteral(
-                "geen ZACwire-signaal meer op GPIO %1 (>%2ms stil) — bekabeling/voeding "
-                "van de TSic 506F controleren").arg(m_gpioPin).arg(kWatchdogTimeoutMs));
+                "no more ZACwire signal on GPIO %1 (>%2ms silent) — check the TSic 506F's "
+                "wiring/power").arg(m_gpioPin).arg(kWatchdogTimeoutMs));
         }
         return;
     }
 
     if (level == 0) {
-        // Valflank: lage fase van dit bit-venster begint nu.
+        // Falling edge: the low phase of this bit window starts now.
         m_lowPhaseStartTick = tick;
         return;
     }
 
-    // level == 1 (stijgflank): lage fase is net geëindigd. pigpio's tick is
-    // een 32-bit microseconden-teller die na ~72 minuten wrapt; unsigned
-    // aftrekken geeft ook over die wrap heen het juiste (kleine) verschil.
+    // level == 1 (rising edge): the low phase just ended. pigpio's tick is
+    // a 32-bit microsecond counter that wraps after ~72 minutes; unsigned
+    // subtraction gives the correct (small) difference across that wrap too.
     const quint32 lowDurationUs = tick - m_lowPhaseStartTick;
     handleLowPulse(lowDurationUs);
 }
 
 void Tsic506Driver::handleLowPulse(quint32 lowDurationUs) {
     if (m_bitState == BitState::Idle) {
-        // Dit is de lage fase van de STARTbit van een nieuw byte — die
-        // duur is per definitie de Tstrobe-referentie voor de rest van dit
-        // byte (zelfklokkend, zie doc-comment in de .h).
+        // This is the low phase of the START bit of a new byte — that
+        // duration is by definition the Tstrobe reference for the rest of
+        // this byte (self-clocking, see doc comment in the .h).
         m_strobeUs = lowDurationUs;
         m_bitState = BitState::ReceivingByte;
         m_bitsReceived = 0;
@@ -197,9 +195,9 @@ void Tsic506Driver::handleLowPulse(quint32 lowDurationUs) {
         return;
     }
 
-    // Data- of pariteitsbit: korter dan (marge x) Tstrobe = 1, langer = 0.
+    // Data or parity bit: shorter than (margin x) Tstrobe = 1, longer = 0.
     const bool bitIsOne = lowDurationUs < static_cast<quint32>(m_strobeUs * kBitThresholdFactor);
-    m_bitDurations.append(lowDurationUs); // diagnose, zie byteDecoded()
+    m_bitDurations.append(lowDurationUs); // diagnostic, see byteDecoded()
 
     if (m_bitsReceived < 8) {
         m_byteValue = static_cast<quint8>((m_byteValue << 1) | (bitIsOne ? 1 : 0));
@@ -208,10 +206,10 @@ void Tsic506Driver::handleLowPulse(quint32 lowDurationUs) {
         return;
     }
 
-    // 9e bit = pariteitsbit. Even parity: het pariteitsbit hoort gelijk te
-    // zijn aan de XOR van de 8 databits (zodat het totaal aantal 1-bits
-    // incl. pariteitsbit even is). Polariteit nog niet hardware-gevalideerd,
-    // zie doc-comment in de .h.
+    // 9th bit = parity bit. Even parity: the parity bit should equal the
+    // XOR of the 8 data bits (so the total number of 1 bits including the
+    // parity bit is even). Polarity not yet hardware-validated, see doc
+    // comment in the .h.
     const bool parityBit = bitIsOne;
     const bool parityOk = (parityBit == (m_parityAccum != 0));
 
@@ -223,10 +221,10 @@ void Tsic506Driver::handleLowPulse(quint32 lowDurationUs) {
 
 void Tsic506Driver::onByteComplete(quint8 byteValue, bool parityOk) {
     if (!parityOk) {
-        emit errorOccurred(QStringLiteral("ZACwire-pariteitsfout op GPIO %1 (pakket %2)")
+        emit errorOccurred(QStringLiteral("ZACwire parity error on GPIO %1 (packet %2)")
                                 .arg(m_gpioPin)
-                                .arg(m_packetIndex == 0 ? "1 (hoge bits)" : "2 (lage bits)"));
-        m_packetIndex = 0; // frame weggooien, opnieuw beginnen bij het volgende pakket
+                                .arg(m_packetIndex == 0 ? "1 (high bits)" : "2 (low bits)"));
+        m_packetIndex = 0; // discard frame, start over at the next packet
         return;
     }
 
@@ -236,20 +234,20 @@ void Tsic506Driver::onByteComplete(quint8 byteValue, bool parityOk) {
         return;
     }
 
-    // Tweede pakket compleet: ruw = hoge_byte*256 + lage_byte (0..2047 voor
-    // een 11-bit sensor als de TSic 506).
+    // Second packet complete: raw = high_byte*256 + low_byte (0..2047 for
+    // an 11-bit sensor like the TSic 506).
     m_packetIndex = 0;
     const quint16 raw = (static_cast<quint16>(m_highByte) << 8) | byteValue;
     if (raw > 2047) {
         emit errorOccurred(QStringLiteral(
-            "ZACwire: ruwe waarde %1 buiten het geldige 11-bit bereik (0..2047) op GPIO %2 — "
-            "waarschijnlijk een framing-/pariteitsfout die niet gedetecteerd is")
+            "ZACwire: raw value %1 outside the valid 11-bit range (0..2047) on GPIO %2 — "
+            "probably an undetected framing/parity error")
                                 .arg(raw)
                                 .arg(m_gpioPin));
         return;
     }
 
-    // TSic-506F-specifieke omzetting, zie doc-comment in de .h.
+    // TSic-506F-specific conversion, see doc comment in the .h.
     const double celsius = (raw / 2047.0) * 70.0 - 10.0;
     emit temperatureRead(celsius, raw);
 }

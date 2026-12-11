@@ -1,9 +1,9 @@
 // BiteLockDriver.cpp
 //
-// Zie BiteLockDriver.h voor de volledige uitleg. Net als Tsic506Driver een
-// eigen QThread (zodat de QObject niet op de aanroepende/UI-thread hoeft te
-// leven — de pigpio-callback zelf draait sowieso op zijn eigen thread,
-// onafhankelijk van m_thread).
+// See BiteLockDriver.h for the full explanation. Just like Tsic506Driver,
+// has its own QThread (so the QObject doesn't have to live on the
+// calling/UI thread — the pigpio callback itself runs on its own thread
+// regardless, independent of m_thread).
 
 #include "BiteLockDriver.h"
 #include "PigpioGuard.h"
@@ -24,36 +24,36 @@ BiteLockDriver::~BiteLockDriver() {
 void BiteLockDriver::start(int gpioPin) {
     m_gpioPin = gpioPin;
 
-    // Gedeelde, ref-getelde pigpio-init — zie PigpioGuard.h. Veilig samen
-    // met Tsic506Driver, die in hetzelfde proces ook pigpio gebruikt.
+    // Shared, ref-counted pigpio init — see PigpioGuard.h. Safe alongside
+    // Tsic506Driver, which also uses pigpio in the same process.
     if (!PigpioGuard::acquire()) {
         emit errorOccurred(QStringLiteral(
-            "pigpio-initialisatie faalde — draait dit proces als root, en is "
-            "de pigpiod-daemon (indien geïnstalleerd) uitgeschakeld?"));
+            "pigpio initialization failed — is this process running as root, and is "
+            "the pigpiod daemon (if installed) disabled?"));
         return;
     }
     m_pigpioReady = true;
 
     gpioSetMode(m_gpioPin, PI_INPUT);
 
-    // Zelfde DMA-gebaseerde edge-callback als Tsic506Driver (GEEN
-    // gpioSetISRFuncEx() — die gebruikt het op deze Pi/kernel kapotte
-    // sysfs-GPIO-mechanisme, zie Tsic506Driver.h/de projectbrief) — hier
-    // puur voor niveauwissel-detectie, geen bit-timing nodig.
+    // Same DMA-based edge callback as Tsic506Driver (NOT gpioSetISRFuncEx()
+    // — that uses the sysfs GPIO mechanism that's broken on this Pi/kernel,
+    // see Tsic506Driver.h/the project brief) — here purely for level-change
+    // detection, no bit timing needed.
     if (gpioSetAlertFuncEx(m_gpioPin, &BiteLockDriver::isrTrampoline, this) < 0) {
-        emit errorOccurred(QStringLiteral("kon geen edge-callback registreren op GPIO %1")
+        emit errorOccurred(QStringLiteral("could not register edge callback on GPIO %1")
                                 .arg(m_gpioPin));
         return;
     }
 
-    // Meteen het HUIDIGE niveau emitten (zie de doc-comment bij
-    // lockChanged() in de .h) — zonder dit zou de UI pas iets tonen na de
-    // EERSTE fysieke flank, terwijl het signaal bij het opstarten van
-    // gpsdo_app heel goed al langere tijd constant kan staan (bv. de
-    // Rb-bron was al gelockt vóórdat de app opstartte).
+    // Immediately emit the CURRENT level (see the doc comment at
+    // lockChanged() in the .h) — without this the UI would only show
+    // something after the FIRST physical edge, while the signal may well
+    // already have been constant for a while by the time gpsdo_app starts
+    // (e.g. the Rb source was already locked before the app started).
     const int initialLevel = gpioRead(m_gpioPin);
     if (initialLevel == PI_BAD_GPIO) {
-        emit errorOccurred(QStringLiteral("kon initieel niveau niet lezen op GPIO %1")
+        emit errorOccurred(QStringLiteral("could not read initial level on GPIO %1")
                                 .arg(m_gpioPin));
         return;
     }
@@ -72,22 +72,22 @@ void BiteLockDriver::stop() {
     }
 }
 
-// Statische C-stijl trampoline, zoals pigpio's gpioSetAlertFuncEx() vereist
-// — userData is de BiteLockDriver-instantie (meegegeven in start()).
+// Static C-style trampoline, as required by pigpio's gpioSetAlertFuncEx()
+// — userData is the BiteLockDriver instance (passed in start()).
 void BiteLockDriver::isrTrampoline(int gpio, int level, quint32 tick, void *userData) {
     Q_UNUSED(gpio);
-    Q_UNUSED(tick); // geen bit-timing nodig voor dit trage, statische signaal
+    Q_UNUSED(tick); // no bit timing needed for this slow, static signal
     auto *self = static_cast<BiteLockDriver *>(userData);
     if (self)
         self->handleEdge(level);
 }
 
 void BiteLockDriver::handleEdge(int level) {
-    // level 0 = LOW = locked, level 1 = HIGH = unlocked/opwarmen (zie
-    // BiteLockDriver.h voor de signaalbetekenis) — PI_TIMEOUT (2) kan hier
-    // niet voorkomen omdat er bewust geen gpioSetWatchdog() geregistreerd
-    // is, maar defensief toch uitsluiten i.p.v. aannemen dat level altijd
-    // 0/1 is.
+    // level 0 = LOW = locked, level 1 = HIGH = unlocked/warming up (see
+    // BiteLockDriver.h for the signal meaning) — PI_TIMEOUT (2) can't
+    // occur here because no gpioSetWatchdog() is deliberately registered,
+    // but exclude it defensively anyway instead of assuming level is
+    // always 0/1.
     if (level != 0 && level != 1)
         return;
     emit lockChanged(level == 0);

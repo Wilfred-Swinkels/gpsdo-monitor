@@ -1,28 +1,28 @@
 import QtQuick 2.15
 
-// SkyplotPage.qml — pagina 2: polair diagram van alle zichtbare satellieten
-// (UBX NAV-SVINFO via GpsdoModel.satellites), gekleurd naar CN0
-// (signaalsterkte). Canvas-based, zelfde polaire projectie als de SVG-versie
-// in de HTML-mockup (elevatie 90°=midden, 0°=rand; noord boven).
+// SkyplotPage.qml — page 2: polar diagram of all visible satellites
+// (UBX NAV-SVINFO via GpsdoModel.satellites), colored by CN0
+// (signal strength). Canvas-based, same polar projection as the SVG version
+// in the HTML mockup (elevation 90°=center, 0°=edge; north up).
 //
-// Positie-deviatie-track (groen, op verzoek 10-12-2026, vgl. de "Deviation
-// Map" in u-center): hergebruikt hetzelfde middelpunt/dezelfde cirkels als
-// de elevatie-rings hierboven, maar dan met een eigen, auto-schalende
-// afstandsbetekenis (zie GpsdoModel::positionDeviationTrack()/
-// updatePositionDeviationTrack()). Het laatst binnengekomen punt staat
-// altijd in het midden — oudere punten schuiven daar per nieuwe fix
-// opnieuw omheen, in plaats van tegen een vast referentiepunt (zoals het
-// Survey-In-gemiddelde) te worden uitgezet.
+// Position-deviation track (green, added on request 12-10-2026, cf. the
+// "Deviation Map" in u-center): reuses the same center point/circles as
+// the elevation rings above, but with its own auto-scaling distance
+// meaning (see GpsdoModel::positionDeviationTrack()/
+// updatePositionDeviationTrack()). The most recently received point is
+// always in the center — older points shift around it again with each
+// new fix, instead of being plotted against a fixed reference point
+// (such as the Survey-In average).
 //
-// Sterrenbeelden-overlay ("ster, draadje, ster"): een kleine, echte
-// sterrencatalogus (J2000 RA/Dec, uit vaste-sterren-referentietabellen) die
-// via de klassieke Local-Sidereal-Time-formule naar Alt/Az wordt omgerekend
-// voor de actuele UTC-tijd + de echte GPS-positie (NAV-POSLLH via
-// GpsdoModel.gpsLatitude/gpsLongitude — vereist dus een fix met positie,
-// niet zomaar verzonnen). Precessie/nutatie/refractie/eigenbeweging worden
-// bewust genegeerd (verwaarloosbaar op deze schaal/nauwkeurigheid) — dit is
-// een decoratieve maar astronomisch correcte plaatsing, geen navigatie-tool.
-// Sterren/lijnen onder de horizon (alt<=0) worden niet getekend.
+// Constellation overlay ("star, line, star"): a small, real star catalog
+// (J2000 RA/Dec, from fixed-star reference tables) that is converted to
+// Alt/Az via the classic Local-Sidereal-Time formula for the current UTC
+// time + the real GPS position (NAV-POSLLH via
+// GpsdoModel.gpsLatitude/gpsLongitude — so a fix with position is
+// required, not just made up). Precession/nutation/refraction/proper
+// motion are deliberately ignored (negligible at this scale/accuracy) —
+// this is a decorative but astronomically correct placement, not a
+// navigation tool. Stars/lines below the horizon (alt<=0) are not drawn.
 
 Item {
     id: page
@@ -36,18 +36,18 @@ Item {
     property color colGold: "#f3714f"
     property color colIce: "#80c8ec"
 
-    // Op verzoek omgezet van de oorspronkelijke blauwe schaal naar geel —
-    // zelfde 5-staps opbouw (donker=zwak -> fel=sterk), alleen de kleurfamilie
-    // is anders. Bovenste stop is bewust dezelfde tint (#ffe600) als de
-    // felgele "actief in fix"-markering hierboven: een sterk EN gebruikt
-    // signaal mag er ook als zodanig uitzien.
+    // Changed on request from the original blue scale to yellow — same
+    // 5-step buildup (dark=weak -> bright=strong), only the color family
+    // differs. The top stop is deliberately the same shade (#ffe600) as
+    // the bright-yellow "active in fix" marker below: a strong AND used
+    // signal should also look the part.
     function cn0Color(cn0) {
         var stops = ["#221b02", "#4a3c05", "#7a640a", "#c9a812", "#ffe600"]
         var idx = Math.min(stops.length - 1, Math.floor((cn0 / 50) * stops.length))
         return stops[Math.max(0, idx)]
     }
 
-    // --- live tijd (voor de sterposities) + GPS-positie ---------------------
+    // --- live time (for the star positions) + GPS position ----------------
     property date now: new Date()
     Timer { interval: 30000; running: true; repeat: true; onTriggered: page.now = new Date() }
 
@@ -55,15 +55,15 @@ Item {
     property real obsLat: gpsdoModel.gpsLatitude
     property real obsLon: gpsdoModel.gpsLongitude
 
-    // --- sterrencatalogus: naam -> [RA in uren, Dec in graden, magnitude] --
-    // J2000-coördinaten van de heldere sterren die de bekende figuren vormen.
+    // --- star catalog: name -> [RA in hours, Dec in degrees, magnitude] ----
+    // J2000 coordinates of the bright stars that make up the familiar figures.
     property var starCatalog: ({
-        // Grote Beer (Ursa Major)
+        // Ursa Major
         dubhe:  [11.062, 61.75, 1.8],  merak: [11.031, 56.38, 2.4],
         phecda: [11.897, 53.70, 2.4],  megrez: [12.257, 57.03, 3.3],
         alioth: [12.900, 55.97, 1.8],  mizar: [13.399, 54.93, 2.2],
         alkaid: [13.792, 49.31, 1.9],
-        // Kleine Beer (Ursa Minor)
+        // Ursa Minor
         polaris: [2.530, 89.26, 2.0],  yildun: [17.537, 86.59, 4.4],
         epsUmi: [16.767, 82.04, 4.2],  zetaUmi: [15.735, 77.79, 4.3],
         etaUmi: [16.292, 75.76, 5.0],  pherkad: [15.345, 71.83, 3.0],
@@ -77,46 +77,46 @@ Item {
         mintaka: [5.533, -0.30, 2.2],  alnilam: [5.603, -1.20, 1.7],
         alnitak: [5.680, -1.95, 1.9],  saiph: [5.795, -9.67, 2.1],
         rigel: [5.242, -8.20, 0.1],
-        // Zwaan (Cygnus, Noordelijk Kruis)
+        // Cygnus (Northern Cross)
         deneb: [20.690, 45.28, 1.3],  sadr: [20.370, 40.26, 2.2],
         albireo: [19.512, 27.96, 3.1],  gienah: [20.770, 33.97, 2.5],
         deltaCyg: [19.750, 45.13, 2.9],
-        // Leeuw (Leo)
+        // Leo
         regulus: [10.140, 11.97, 1.4],  denebola: [11.818, 14.57, 2.1],
         algieba: [10.333, 19.84, 2.0],  zosma: [11.235, 20.52, 2.6],
         chertan: [11.237, 15.43, 3.3],  adhafera: [10.278, 23.42, 3.4],
         epsLeo: [9.765, 23.77, 3.0],
-        // Schorpioen (Scorpius)
+        // Scorpius
         antares: [16.490, -26.43, 1.1],  graffias: [16.090, -19.80, 2.6],
         dschubba: [16.005, -22.62, 2.3],  tauSco: [16.598, -28.22, 2.8],
         epsSco: [16.837, -34.29, 2.3],  muSco: [16.865, -38.04, 3.0],
         zetaSco: [16.910, -42.36, 3.6],  shaula: [17.560, -37.10, 1.6],
-        // Zuiderkruis (Crux)
+        // Crux
         acrux: [12.443, -63.10, 0.8],  gacrux: [12.520, -57.11, 1.6],
         mimosa: [12.795, -59.69, 1.3],  deltaCru: [12.252, -58.75, 2.8],
-        // Grote Hond (Canis Major)
+        // Canis Major
         sirius: [6.752, -16.72, -1.5],  mirzam: [6.378, -17.96, 2.0],
         wezen: [7.140, -26.39, 1.8],  adhara: [6.977, -28.97, 1.5],
         aludra: [7.402, -29.30, 2.5],
-        // Lier (Lyra)
+        // Lyra
         vega: [18.615, 38.78, 0.0],  sheliak: [18.835, 33.36, 3.5],
         sulafat: [18.982, 32.69, 3.2],  zetaLyr: [18.747, 37.60, 4.3],
         delta2Lyr: [18.908, 36.90, 4.2],
-        // Tweelingen (Gemini)
+        // Gemini
         castor: [7.577, 31.89, 1.6],  pollux: [7.755, 28.03, 1.1],
         alhena: [6.628, 16.40, 1.9],  wasat: [7.335, 21.98, 3.5],
         mebsuta: [6.732, 25.13, 3.1],  tejat: [6.382, 22.51, 2.9],
-        // Stier (Taurus, gedeeltelijk)
+        // Taurus (partial)
         aldebaran: [4.598, 16.51, 0.9],  elnath: [5.438, 28.61, 1.7],
         zetaTau: [5.627, 21.14, 3.0],  epsTau: [4.477, 19.18, 3.5],
-        // Ossenhoeder (Boötes, gedeeltelijk)
+        // Boötes (partial)
         arcturus: [14.262, 19.18, -0.1],  izar: [14.750, 27.07, 2.4],
         seginus: [14.535, 38.32, 3.0],  nekkar: [15.032, 40.39, 3.5],
         deltaBoo: [15.258, 33.31, 3.5]
     })
 
-    // Elk element = 1 sterrenbeeld: een reeks lijnstukken (paren van
-    // catalogus-namen) die samen de vertrouwde stok-figuur vormen.
+    // Each element = 1 constellation: a series of line segments (pairs of
+    // catalog names) that together form the familiar stick figure.
     property var constellationLines: ([
         [["dubhe","merak"],["merak","phecda"],["phecda","megrez"],["megrez","dubhe"],
          ["megrez","alioth"],["alioth","mizar"],["mizar","alkaid"]],
@@ -138,7 +138,7 @@ Item {
         [["arcturus","izar"],["izar","nekkar"],["nekkar","seginus"],["seginus","arcturus"],["arcturus","deltaBoo"]]
     ])
 
-    // --- astronomie: Juliaanse dag -> Greenwich sterrentijd -> Alt/Az -------
+    // --- astronomy: Julian date -> Greenwich sidereal time -> Alt/Az -------
     function julianDate(d) {
         var y = d.getUTCFullYear(), m = d.getUTCMonth() + 1, day = d.getUTCDate()
         var dayFrac = (d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600) / 24
@@ -156,7 +156,7 @@ Item {
         return gmst / 15.0
     }
 
-    // Retourneert {alt, az} in graden, of null als er geen positie is.
+    // Returns {alt, az} in degrees, or null if there is no position.
     function altAzFor(raH, decDeg, jd) {
         var lst = page.gmstHours(jd) + page.obsLon / 15.0
         lst = ((lst % 24) + 24) % 24
@@ -227,17 +227,17 @@ Item {
                         ctx.fillText(dirs[i], p[0], p[1] + 4 * page.uiScale)
                     }
 
-                    // --- positie-deviatie-track (groen), op verzoek 10-12-2026 --
-                    // Hergebruikt dezelfde cirkels/middelpunt als de elevatie-
-                    // rings hierboven, maar dan met een eigen, auto-schalende
-                    // afstandsbetekenis: het laatst binnengekomen punt (uit
-                    // gpsdoModel.positionDeviationTrack, zie GpsdoModel.cpp
-                    // voor de ECEF->lokaal-Oost/Noord-omrekening) staat altijd
-                    // in het midden, oudere punten schuiven daar steeds
-                    // omheen. Schaal = grootste afstand in de huidige buffer
-                    // (met 5cm als praktische ondergrens, zie kMinDeviationScaleM
-                    // hieronder) — dus de cirkels "zoomen in" naarmate de
-                    // Survey-In-nauwkeurigheid verbetert.
+                    // --- position-deviation track (green), added on request 12-10-2026 --
+                    // Reuses the same circles/center point as the elevation
+                    // rings above, but with its own auto-scaling distance
+                    // meaning: the most recently received point (from
+                    // gpsdoModel.positionDeviationTrack, see GpsdoModel.cpp
+                    // for the ECEF->local-East/North conversion) is always
+                    // in the center, with older points shifting around it
+                    // each time. Scale = largest distance in the current
+                    // buffer (with 5cm as a practical floor, see
+                    // kMinDeviationScaleM below) — so the circles "zoom in"
+                    // as Survey-In accuracy improves.
                     var track = sky.devTrack || []
                     if (track.length > 0) {
                         var kMinDeviationScaleM = 0.05
@@ -246,7 +246,7 @@ Item {
                             var dd = Math.sqrt(track[td].e * track[td].e + track[td].n * track[td].n)
                             if (dd > maxDist) maxDist = dd
                         }
-                        maxDist *= 1.15 // lucht zodat het buitenste punt niet exact op de rand valt
+                        maxDist *= 1.15 // margin so the outermost point doesn't land exactly on the edge
 
                         function devPixel(e, n) {
                             var scale = R / maxDist
@@ -256,8 +256,8 @@ Item {
                             return m < 1 ? (m * 100).toFixed(0) + "cm" : m.toFixed(2) + "m"
                         }
 
-                        // Labels bij dezelfde 3 niet-nul elevatie-cirkels,
-                        // maar dan met de deviatie-afstand voor DEZE schaal.
+                        // Labels at the same 3 non-zero elevation circles,
+                        // but with the deviation distance for THIS scale.
                         ctx.fillStyle = "#6fcf6f"
                         ctx.font = (9 * page.uiScale) + "px monospace"
                         ctx.textAlign = "left"
@@ -286,8 +286,8 @@ Item {
                             ctx.fill()
                         }
 
-                        // Het referentiepunt (= het nieuwste punt) ligt per
-                        // definitie altijd op (cx,cy) -- expliciet gemarkeerd.
+                        // The reference point (= the newest point) is, by
+                        // definition, always at (cx,cy) -- explicitly marked.
                         ctx.beginPath()
                         ctx.arc(cx, cy, 3.5 * page.uiScale, 0, 2 * Math.PI)
                         ctx.fillStyle = "#aef5ae"
@@ -297,11 +297,11 @@ Item {
                         ctx.stroke()
                     }
 
-                    // --- sterrenbeelden: "ster, draadje, ster" --------------
-                    // Alleen tekenen zodra we een echte positie hebben (NAV-
-                    // POSLLH) — zonder waarnemerspositie kan Alt/Az niet
-                    // kloppend berekend worden, en dan liever niets tonen dan
-                    // iets verzonnens.
+                    // --- constellations: "star, line, star" -----------------
+                    // Only drawn once we have a real position (NAV-
+                    // POSLLH) — without an observer position, Alt/Az can't
+                    // be computed correctly, and it's better to show
+                    // nothing than something made up.
                     if (page.hasPos) {
                         var jd = page.julianDate(page.now)
                         var pos = {}
@@ -331,8 +331,8 @@ Item {
                             ctx.arc(sp[0], sp[1], sr, 0, 2 * Math.PI)
                             ctx.fillStyle = "rgba(255,255,255,0.98)"
                             ctx.fill()
-                            // Kleine gloed omheen — maakt de heldere sterren
-                            // beter herkenbaar tussen de satellietstippen.
+                            // Small glow around it — makes the bright stars
+                            // easier to pick out among the satellite dots.
                             ctx.beginPath()
                             ctx.arc(sp[0], sp[1], sr * 2.2, 0, 2 * Math.PI)
                             ctx.fillStyle = "rgba(210,225,255,0.18)"
@@ -347,10 +347,10 @@ Item {
                         var r = (7 + (sat.cno / 50) * 6) * page.uiScale
                         ctx.beginPath()
                         ctx.arc(satPos[0], satPos[1], r, 0, 2 * Math.PI)
-                        // Actief in de fix (usedInFix) -> fel geel, in plaats
-                        // van de normale CN0-signaalsterkte-kleur — zo is in
-                        // één oogopslag te zien welke sats daadwerkelijk
-                        // meetellen, los van hoe sterk hun signaal is.
+                        // Active in the fix (usedInFix) -> bright yellow,
+                        // instead of the normal CN0 signal-strength color —
+                        // so it's visible at a glance which sats actually
+                        // count, regardless of how strong their signal is.
                         ctx.fillStyle = sat.usedInFix ? "#ffe600" : page.cn0Color(sat.cno)
                         ctx.fill()
                         ctx.strokeStyle = "#000000"
@@ -379,10 +379,10 @@ Item {
                     function onObsLonChanged() { sky.requestPaint() }
                 }
 
-                // Nauwkeurigheid rechtsboven in de (lege) hoek van de
-                // polaire plot, op verzoek 10-12-2026 — zelfde tekstgrootte
-                // als "GPSDOMONITOR" in de hoofdheader (main.qml), zodat dit
-                // ook van een afstandje in één oogopslag leesbaar is.
+                // Accuracy in the top-right, in the (empty) corner of the
+                // polar plot, added on request 12-10-2026 — same text size
+                // as "GPSDOMONITOR" in the main header (main.qml), so this
+                // is also readable at a glance from a distance.
                 Text {
                     anchors.top: parent.top
                     anchors.right: parent.right
@@ -403,7 +403,7 @@ Item {
                 spacing: 8 * page.uiScale
 
                 Text {
-                    text: "zwak"
+                    text: "weak"
                     color: page.colInkDim
                     font.pixelSize: 10 * page.uiScale
                     anchors.verticalCenter: parent.verticalCenter
@@ -423,7 +423,7 @@ Item {
                     }
                 }
                 Text {
-                    text: "sterk (CN0)"
+                    text: "strong (CN0)"
                     color: page.colInkDim
                     font.pixelSize: 10 * page.uiScale
                     anchors.verticalCenter: parent.verticalCenter
@@ -437,7 +437,7 @@ Item {
 
                 Text {
                     width: parent.width / 2
-                    text: gpsdoModel.satsVisible + " satellieten in beeld"
+                    text: gpsdoModel.satsVisible + " satellites in view"
                     color: page.colInkDim
                     font.pixelSize: 12 * page.uiScale
                     font.family: "monospace"
@@ -445,7 +445,7 @@ Item {
                 Text {
                     width: parent.width / 2
                     horizontalAlignment: Text.AlignRight
-                    text: gpsdoModel.satsUsed + " gebruikt in fix"
+                    text: gpsdoModel.satsUsed + " used in fix"
                     color: page.colInkDim
                     font.pixelSize: 12 * page.uiScale
                     font.family: "monospace"

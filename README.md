@@ -1,54 +1,54 @@
 # GPSDO Monitor
 
-GPS-disciplined rubidium (Efratom LPRO-101) 10MHz frequentiestandaard —
-monitoring/logging-dashboard op een Raspberry Pi 3B+ met 720×720 touchscreen.
-Puur uitlezen/visualiseren, geen sturing van de FLL-loop zelf.
+GPS-disciplined rubidium (Efratom LPRO-101) 10MHz frequency standard —
+monitoring/logging dashboard on a Raspberry Pi 3B+ with a 720×720
+touchscreen. Pure readout/visualization, no control of the FLL loop itself.
 
-Achtergrond, protocol-details, hardwarekeuzes en het UI-ontwerp staan in het
-uitgebreide projectoverzicht (Claude Project "GPSDRBO") en in
+Background, protocol details, hardware choices and the UI design live in the
+full project overview (Claude Project "GPSDRBO") and in
 [`PROJECT_NOTES.md`](PROJECT_NOTES.md).
 
-## Schermafbeeldingen
+## Screenshots
 
 <table>
 <tr>
-<td><img src="docs/screenshots/overview.png" width="360" alt="Overview-scherm"><br><sub>Overview — lock-status, Δf/f, GPS-grid</sub></td>
-<td><img src="docs/screenshots/skyplot.png" width="360" alt="Skyplot-scherm"><br><sub>Skyplot — satellieten + positie-deviatie-track</sub></td>
+<td><img src="docs/screenshots/overview.png" width="360" alt="Overview screen"><br><sub>Overview — lock status, Δf/f, GPS grid</sub></td>
+<td><img src="docs/screenshots/skyplot.png" width="360" alt="Skyplot screen"><br><sub>Skyplot — satellites + position-deviation track</sub></td>
 </tr>
 <tr>
-<td><img src="docs/screenshots/fll-state.png" width="360" alt="FLL-state-scherm"><br><sub>FLL-state — VE2ZAZ-statusvelden</sub></td>
-<td><img src="docs/screenshots/gps-fix.png" width="360" alt="GPS-fix-scherm"><br><sub>GPS-fix — alle satellieten als kolommen</sub></td>
+<td><img src="docs/screenshots/fll-state.png" width="360" alt="FLL-state screen"><br><sub>FLL state — VE2ZAZ status fields</sub></td>
+<td><img src="docs/screenshots/gps-fix.png" width="360" alt="GPS-fix screen"><br><sub>GPS fix — all satellites as columns</sub></td>
 </tr>
 </table>
 
-<img src="docs/screenshots/survey-accuracy-trend.png" width="360" alt="Survey-In-nauwkeurigheid-trendscherm"><br><sub>Survey-In-nauwkeurigheid — trend</sub>
+<img src="docs/screenshots/survey-accuracy-trend.png" width="360" alt="Survey-In accuracy trend screen"><br><sub>Survey-In accuracy — trend</sub>
 
 ## Status
 
-De seriële link naar de VE2ZAZ FLL-controller is tegen echte hardware
-geverifieerd. De UBX-link is omgezet van de LEA-5T naar de u-blox NEO-M8P-2
-en nog niet op de echte module getest.
-De volledige UI staat er nu: **10 QML-schermen** (LCARS-stijl, 720×720,
-swipebaar) — Overview, Skyplot, FLL-state, GPS-fix, analoge klok, digitale
-klok, nauwkeurigheid-trend (Δf/f), lampveroudering-trend,
-temperatuur-trend en Survey-In-nauwkeurigheid-trend.
+The serial link to the VE2ZAZ FLL controller has been verified against real
+hardware. The UBX link has been converted from the LEA-5T to the u-blox
+NEO-M8P-2 and not yet tested on the real module.
+The full UI is in place now: **10 QML screens** (LCARS-style, 720×720,
+swipeable) — Overview, Skyplot, FLL state, GPS fix, analog clock, digital
+clock, accuracy trend (Δf/f), lamp-aging trend, temperature trend, and
+Survey-In accuracy trend.
 
-De TSic 506F-temperatuursensor (GPIO17) is tegen echte hardware
-geverifieerd, inclusief recente fixes voor valse temperatuur-sprong-
-afwijzingen bij geburste signalen en automatisch herstel bij een
-vastgelopen baseline. De BITE-lock-detect-driver (GPIO27, Efratom LPRO-101
-J1-pin 6, "Atomic lock"/"Warm-up") is klaar maar **nog niet empirisch tegen
-echte hardware getest**. De I2C-ADC-driver (MCP3426) staat er klaar maar is
-nog niet bekabeld — Wilfred maakt nog de PCB — dus de lamp-/xtal-spanning
-op het scherm is voorlopig een placeholder ("—").
+The TSic 506F temperature sensor (GPIO17) has been verified against real
+hardware, including recent fixes for false temperature-jump rejections from
+bursted signals and automatic recovery from a stuck baseline. The BITE
+lock-detect driver (GPIO27, Efratom LPRO-101 J1 pin 6, "Atomic
+lock"/"Warm-up") is done but **not yet empirically tested against real
+hardware**. The I2C ADC driver (MCP3426) is ready but not yet wired up —
+Wilfred still has to make the PCB — so the lamp/xtal voltage on screen is a
+placeholder ("—") for now.
 
-Recent toegevoegd: 180°-schermrotatie en een handmatige alarm-latch-reset
-(tik-functie op de FLL-statuspagina).
+Recently added: 180° screen rotation and a manual alarm-latch reset (tap
+function on the FLL-state page).
 
-## Bouwen (op de Raspberry Pi)
+## Building (on the Raspberry Pi)
 
-Vereist: Qt6 (Core + SerialPort + Quick), CMake ≥ 3.16, een C++17-compiler,
-en libpigpio (voor de TSic 506F-temperatuursensor, ZACwire via GPIO).
+Requires: Qt6 (Core + SerialPort + Quick), CMake ≥ 3.16, a C++17 compiler,
+and libpigpio (for the TSic 506F temperature sensor, ZACwire via GPIO).
 
 ```sh
 sudo apt install qt6-base-dev qt6-serialport-dev qt6-declarative-dev cmake build-essential
@@ -58,18 +58,19 @@ cmake -B build
 cmake --build build
 ```
 
-Als `qt6-declarative-dev` niet bestaat onder die naam op jouw Raspberry Pi OS-
-versie: zoek met `apt search qt6 | grep -i quick` naar het juiste pakket
-(vaak iets als `qt6-quick-dev` of `qt6-declarative`).
+If `qt6-declarative-dev` doesn't exist under that name on your Raspberry Pi
+OS version: search with `apt search qt6 | grep -i quick` for the right
+package (often something like `qt6-quick-dev` or `qt6-declarative`).
 
-**pigpio — GEEN apt-pakket meer op Bookworm, éénmalig zelf bouwen vóór de
-eerste `cmake --build`.** Fout hierboven overgeslagen? Op oudere Raspberry
-Pi OS-versies (t/m Bullseye) leverde Raspberry Pi's eigen apt-repo een
-kant-en-klaar `pigpio`-pakket met `pigpio.h` erbij — dat pakket bestaat niet
-meer op Bookworm (er is geen `libpigpio-dev` op Raspberry Pi OS; dat is een
-package-naam die op sommige andere Debian/Ubuntu-varianten iets heel anders
-levert — de socket-client-headers voor de `pigpiod`-daemon, niet
-`pigpio.h`). Eén keer zelf bouwen vanaf de officiële broncode volstaat:
+**pigpio — NO LONGER an apt package on Bookworm, build it yourself once
+before the first `cmake --build`.** Got the error above? On older Raspberry
+Pi OS versions (up to and including Bullseye), Raspberry Pi's own apt repo
+shipped a ready-made `pigpio` package including `pigpio.h` — that package no
+longer exists on Bookworm (there is no `libpigpio-dev` on Raspberry Pi OS;
+that's a package name that on some other Debian/Ubuntu variants provides
+something completely different — the socket-client headers for the
+`pigpiod` daemon, not `pigpio.h`). Building it once yourself from the
+official source is enough:
 
 ```sh
 sudo apt install -y git build-essential
@@ -82,85 +83,85 @@ sudo ldconfig
 cd ..
 ```
 
-Dit zet `pigpio.h` in `/usr/local/include` en `libpigpio.so`/`.a` in
-`/usr/local/lib` — standaard zoekpaden, dus `cmake --build build` vindt ze
-daarna gewoon. Werkt ongewijzigd op de Pi 3B+ (BCM2837) — dit is puur een
-Bookworm-pakketverdwijning, geen functionele breuk; **let op: pigpio werkt
-sowieso NIET op een Pi 5** (andere GPIO-hardware/RP1-chip), maar dat is hier
-niet van toepassing.
+This puts `pigpio.h` in `/usr/local/include` and `libpigpio.so`/`.a` in
+`/usr/local/lib` — standard search paths, so `cmake --build build` just
+finds them afterwards. Works unchanged on the Pi 3B+ (BCM2837) — this is
+purely a Bookworm package disappearance, not a functional break; **note:
+pigpio does NOT work on a Pi 5 at all** (different GPIO hardware/RP1 chip),
+but that doesn't apply here.
 
-**Let op — pigpiod-daemon uitzetten indien geïnstalleerd.** `Tsic506Driver`
-linkt rechtstreeks tegen libpigpio (geen `pigpiod`) en praat zelf met
-`/dev/gpiomem`. Als de `pigpiod`-systemd-service ook draait, botsen de twee
-op dezelfde GPIO-hardware: `sudo systemctl disable --now pigpiod` als die
-per ongeluk actief staat.
+**Note — disable the pigpiod daemon if installed.** `Tsic506Driver` links
+directly against libpigpio (not `pigpiod`) and talks to `/dev/gpiomem`
+itself. If the `pigpiod` systemd service is also running, the two clash
+over the same GPIO hardware: `sudo systemctl disable --now pigpiod` if that
+happens to be active.
 
-## De echte UI draaien
+## Running the real UI
 
-Op de eigenlijke Pi-console (KMS/DRM, geen X/Wayland) draait `gpsdo_app` via
-het `eglfs`-platform-plugin, met de cursor uitgezet:
+On the actual Pi console (KMS/DRM, no X/Wayland), `gpsdo_app` runs via the
+`eglfs` platform plugin, with the cursor hidden:
 
 ```sh
 QT_QPA_PLATFORM=eglfs QT_QPA_EGLFS_HIDECURSOR=1 ./build/gpsdo_app \
     --fll-gpio-tx 5 --fll-gpio-rx 6 --gps /dev/serial0 --tsic 17 --adc /dev/i2c-1 --bite 27
 ```
 
-Opent een 720×720 venster met de swipebare 10-pagina-UI: Overview
-(lock-status LOCKED/UNLOCKED/HOLDOVER/DISABLED met LCARS-kleurcodering,
-Δf/f-nauwkeurigheid, DAC-waarde, 2×3 GPS-grid), Skyplot, FLL-state,
-GPS-fix, analoge klok, digitale klok, nauwkeurigheid-trend (Δf/f),
-lampveroudering-trend, temperatuur-trend en Survey-In-nauwkeurigheid-
-trend. `--fll-gpio-tx`/`--fll-gpio-rx`, `--gps`, `--tsic`, `--adc` en
-`--bite` zijn allemaal optioneel — laat je er een weg, dan
-blijft het bijbehorende deel van het scherm op "—" staan i.p.v. dat het
-programma crasht. `--tsic`/`--bite` vereisen root (pigpio praat
-rechtstreeks met `/dev/gpiomem`).
+Opens a 720×720 window with the swipeable 10-page UI: Overview (lock status
+LOCKED/UNLOCKED/HOLDOVER/DISABLED with LCARS color coding, Δf/f accuracy,
+DAC value, 2×3 GPS grid), Skyplot, FLL state, GPS fix, analog clock, digital
+clock, accuracy trend (Δf/f), lamp-aging trend, temperature trend, and
+Survey-In accuracy trend. `--fll-gpio-tx`/`--fll-gpio-rx`, `--gps`,
+`--tsic`, `--adc` and `--bite` are all optional — leave one out and the
+corresponding part of the screen just stays at "—" instead of the program
+crashing. `--tsic`/`--bite` require root (pigpio talks directly to
+`/dev/gpiomem`).
 
-**Kortere starter — `run.sh`** regelt bovenstaande `cd`+env-vars+commando in
-één keer (net als een DOS-batchbestand):
+**Shorter starter — `run.sh`** handles the `cd` + env vars + command above
+in one go (like a DOS batch file):
 
 ```sh
 ./run.sh
 ```
 
-Eenmalig instellen als los systeemcommando, zodat je overal gewoon
-`gpsdo-monitor` kunt typen (ook buiten deze map):
+Set up once as a standalone system command, so you can just type
+`gpsdo-monitor` anywhere (even outside this directory):
 
 ```sh
 chmod +x run.sh
 sudo ln -s "$(pwd)/run.sh" /usr/local/bin/gpsdo-monitor
 ```
 
-Daarna start `gpsdo-monitor` de app vanaf elke directory — het script zoekt
-zelf zijn locatie op en `cd`'t daarnaartoe, dus dit hoeft maar één keer.
-Extra argumenten worden doorgegeven, bv. `gpsdo-monitor --reset-survey-in`.
+After that, `gpsdo-monitor` starts the app from any directory — the script
+looks up its own location and `cd`'s there, so this only needs to be done
+once. Extra arguments are passed through, e.g.
+`gpsdo-monitor --reset-survey-in`.
 
-De QML-bestanden (`qml/*.qml`) worden rechtstreeks van schijf geladen, dus
-een QML-only wijziging testen op de Pi is gewoon `git pull` — geen
-herbouwen nodig, alleen `gpsdo_app` (of `gpsdo-monitor`) opnieuw starten.
+The QML files (`qml/*.qml`) are loaded directly from disk, so testing a
+QML-only change on the Pi is just `git pull` — no rebuild needed, just
+restart `gpsdo_app` (or `gpsdo-monitor`).
 
-**Let op — handmatig starten via een SSH-sessie geeft `Permission denied`.**
-`./run.sh`/`gpsdo-monitor` rechtstreeks over SSH draaien loopt tegen twee
-permissieproblemen aan die er bij een fysieke, lokale console-sessie niet
-zijn: de seriële poorten (`Permission error while locking the device`,
-normaal group `dialout`) en het HDMI-scherm zelf (`Could not set/queue DRM
-mode/page flip ... Permission denied` — `systemd-logind` geeft eglfs/KMS-
-toegang tot `/dev/dri/card0` dynamisch alleen aan de actieve lokale
-("seat0") sessie, niet automatisch aan SSH). Zie "Automatisch starten bij
-boot" hieronder voor de structurele oplossing — die omzeilt dit door de UI
-als systemd-service te draaien i.p.v. handmatig vanuit een shell.
+**Note — starting manually via an SSH session gives `Permission denied`.**
+Running `./run.sh`/`gpsdo-monitor` directly over SSH runs into two
+permission problems that don't exist in a physical, local console session:
+the serial ports (`Permission error while locking the device`, normally
+group `dialout`) and the HDMI screen itself (`Could not set/queue DRM
+mode/page flip ... Permission denied` — `systemd-logind` only dynamically
+grants eglfs/KMS access to `/dev/dri/card0` to the active local ("seat0")
+session, not automatically to SSH). See "Starting automatically at boot"
+below for the structural solution — that works around this by running the
+UI as a systemd service instead of manually from a shell.
 
-## Automatisch starten bij boot
+## Starting automatically at boot
 
-Voor het toestel dat gewoon standalone moet draaien (touchscreen aan, geen
-laptop/SSH nodig): `systemd/gpsdo-monitor.service` start `run.sh`
-automatisch bij het opstarten, herstart 'm zelf bij een crash, en draait
-als `root` — dat omzeilt in één keer zowel het seriële-poort- als het
-DRM/seat-permissieprobleem hierboven (root heeft altijd toegang tot elk
-device-node). `Environment=HOME=/home/wilfred` in de unit zorgt dat de
-opgeslagen-Time-Mode-positie (`TimeModeSupervisor`, zie de projectbrief)
-toch onder wilfreds eigen homedir blijft staan, ook al draait het proces
-technisch als root.
+For the unit that should just run standalone (touchscreen on, no
+laptop/SSH needed): `systemd/gpsdo-monitor.service` starts `run.sh`
+automatically at boot, restarts it itself on a crash, and runs as `root` —
+that works around both the serial-port and the DRM/seat permission problem
+above in one go (root always has access to every device node).
+`Environment=HOME=/home/wilfred` in the unit ensures that the saved Time
+Mode position (`TimeModeSupervisor`, see the project brief) still ends up
+under wilfred's own home directory, even though the process technically
+runs as root.
 
 ```sh
 sudo cp systemd/gpsdo-monitor.service /etc/systemd/system/
@@ -168,124 +169,128 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now gpsdo-monitor.service
 ```
 
-Status/logs bekijken:
+Viewing status/logs:
 
 ```sh
 systemctl status gpsdo-monitor
 journalctl -u gpsdo-monitor -f
 ```
 
-**Voor handmatig testen/debuggen** (bv. na een `git pull`+rebuild) moet de
-service eerst gestopt worden — anders probeert een handmatige `./run.sh`
-hetzelfde DRM-scherm te pakken dat de service al vasthoudt, en faalt:
+**For manual testing/debugging** (e.g. after a `git pull` + rebuild) the
+service must be stopped first — otherwise a manual `./run.sh` tries to grab
+the same DRM screen the service is already holding, and fails:
 
 ```sh
 sudo systemctl stop gpsdo-monitor
-./run.sh                          # handmatig testen
-sudo systemctl start gpsdo-monitor # weer aanzetten als je klaar bent
+./run.sh                          # manual testing
+sudo systemctl start gpsdo-monitor # turn it back on when done
 ```
 
-## Smoke-test zonder UI
+## Smoke test without UI
 
 ```sh
-sudo ./build/gpsdo_test_cli --fll-gpio-tx 5 --fll-gpio-rx 6   # PIC18F2220 (VE2ZAZ-firmware) op Wilfreds HAT
+sudo ./build/gpsdo_test_cli --fll-gpio-tx 5 --fll-gpio-rx 6   # PIC18F2220 (VE2ZAZ firmware) on Wilfred's HAT
 ./build/gpsdo_test_cli --gps /dev/serial0
 ./build/gpsdo_test_cli --adc /dev/i2c-1
-sudo ./build/gpsdo_test_cli --tsic 17   # 17 = Wilfreds gekozen GPIO voor de TSic 506F
-sudo ./build/gpsdo_test_cli --bite 27   # 27 = BITE-lock-detect (Efratom LPRO-101 J1-pin 6)
+sudo ./build/gpsdo_test_cli --tsic 17   # 17 = Wilfred's chosen GPIO for the TSic 506F
+sudo ./build/gpsdo_test_cli --bite 27   # 27 = BITE lock-detect (Efratom LPRO-101 J1 pin 6)
 sudo ./build/gpsdo_test_cli --fll-gpio-tx 5 --fll-gpio-rx 6 --gps /dev/serial0
 ```
 
-Print live de FLL-statusregels, GPS-fix/satellietdata, ADC-spanningen,
-TSic506-temperatuur en/of BITE-lock-status naar stdout — handig om de
-bekabeling en drivers te verifiëren los van de UI. De VE2ZAZ (PIC18F2220
-op Wilfreds HAT) hangt bit-bang-seriëel aan GPIO5 (Pi-TX)/GPIO6 (Pi-RX,
-vereist root voor pigpio), de u-blox NEO-M8P zit op de UART van de Pi
-(GPIO14 = TX,
-GPIO15 = RX, 9600 baud) en is `/dev/serial0`. Zet daarvoor de seriële poort
-aan en de login-console uit: `sudo raspi-config nonint do_serial_hw 0` en
-`sudo raspi-config nonint do_serial_cons 1`, daarna herstarten. De 1PPS komt
-binnen op GPIO13 (pin 33); de app gebruikt die nog niet. `--tsic`/`--bite` hebben root nodig (pigpio praat rechtstreeks
-met `/dev/gpiomem`).
+Prints live FLL status lines, GPS fix/satellite data, ADC voltages,
+TSic506 temperature and/or BITE lock status to stdout — handy for verifying
+the wiring and drivers independent of the UI. The VE2ZAZ (PIC18F2220 on
+Wilfred's HAT) hangs off bit-bang serial on GPIO5 (Pi TX)/GPIO6 (Pi RX,
+requires root for pigpio), the u-blox NEO-M8P sits on the Pi's UART
+(GPIO14 = TX, GPIO15 = RX, 9600 baud) and is `/dev/serial0`. For that,
+enable the serial port and disable the login console:
+`sudo raspi-config nonint do_serial_hw 0` and
+`sudo raspi-config nonint do_serial_cons 1`, then reboot. 1PPS comes in on
+GPIO13 (pin 33); the app doesn't use it yet. `--tsic`/`--bite` need root
+(pigpio talks directly to `/dev/gpiomem`).
 
-## Snel itereren
+## Fast iteration
 
 ```sh
 git pull && cmake --build build && ./run.sh
 ```
 
-## Bestanden
+## Files
 
-- `src/FllLink.h` / `src/FllLink.cpp` — bit-bang-seriële link (GPIO5/6 via
-  pigpio, PIC18F2220 met VE2ZAZ-firmware op Wilfreds HAT) + snel-lock-
-  strategie (M02/S000A → M01/S0200) voor de VE2ZAZ GPS Std FLL-controller.
-- `src/GpsLink.h` / `src/GpsLink.cpp` — UBX-link naar de u-blox NEO-M8P-2:
-  NAV-SVINFO (skyplot, per-satelliet CN0), NAV-SOL + NAV-DOP (fix-type,
-  aantal satellieten, HDOP/PDOP), plus GPS Time Mode (Survey-In/Fixed
-  Mode) voor `TimeModeSupervisor`.
-- `src/Mcp3426Adc.h` / `src/Mcp3426Adc.cpp` — I2C-driver voor de MCP3426
-  ADC (lamp-/xtal-spanning van de LPRO-101), met stale-data-detectie. Nog
-  niet bekabeld.
-- `src/Tsic506Driver.h` / `src/Tsic506Driver.cpp` — ZACwire-driver (via
-  pigpio, GPIO-edge-interrupts) voor de IST AG TSic 506F-temperatuursensor
-  (GPIO17), bedoeld om Δf/f-drift te correleren met omgevingstemperatuur
-  bij de Rb-bron. Tegen echte hardware geverifieerd, inclusief herstel bij
-  een vastgelopen baseline en filtering van valse sprong-afwijzingen door
-  geburste signalen.
-- `src/BiteLockDriver.h` / `src/BiteLockDriver.cpp` — pigpio-edge-driver
-  voor het BITE-lock-detect-signaal van de Efratom LPRO-101 (J1-pin 6,
-  GPIO27 via spanningsdeler): LOW = "Atomic lock", HIGH = "Warm-up". Nog
-  niet empirisch tegen echte hardware getest.
-- `src/PigpioGuard.h` / `src/PigpioGuard.cpp` — proces-breed, ref-geteld
-  beheer van pigpio's `gpioInitialise()`/`gpioTerminate()`, zodat
-  Tsic506Driver en BiteLockDriver (beide pigpio-gebruikers in hetzelfde
-  proces) elkaar niet per ongeluk afsluiten.
-- `src/main_test_cli.cpp` — CLI-smoke-test-programma (`--fll`, `--gps`,
-  `--adc`, `--tsic`, `--bite`), geen UI.
-- `app/GpsdoModel.h` / `app/GpsdoModel.cpp` — vertaallaag tussen
-  FllLink/GpsLink/Mcp3426Adc/Tsic506Driver/BiteLockDriver en de QML-UI
-  (properties als `lockLabel`, `accuracyText`, `satsUsed`, `alarmText`,
-  `accHistory`, ...), incl. de handmatige alarm-latch-reset
+- `src/FllLink.h` / `src/FllLink.cpp` — bit-bang serial link (GPIO5/6 via
+  pigpio, PIC18F2220 with VE2ZAZ firmware on Wilfred's HAT) + fast-lock
+  strategy (M02/S000A → M01/S0200) for the VE2ZAZ GPS Std FLL controller.
+- `src/GpsLink.h` / `src/GpsLink.cpp` — UBX link to the u-blox NEO-M8P-2:
+  NAV-SVINFO (skyplot, per-satellite CN0), NAV-SOL + NAV-DOP (fix type,
+  number of satellites, HDOP/PDOP), plus GPS Time Mode (Survey-In/Fixed
+  Mode) for `TimeModeSupervisor`.
+- `src/Mcp3426Adc.h` / `src/Mcp3426Adc.cpp` — I2C driver for the MCP3426
+  ADC (lamp/xtal voltage of the LPRO-101), with stale-data detection. Not
+  yet wired up.
+- `src/Tsic506Driver.h` / `src/Tsic506Driver.cpp` — ZACwire driver (via
+  pigpio, GPIO edge interrupts) for the IST AG TSic 506F temperature sensor
+  (GPIO17), meant to correlate Δf/f drift with ambient temperature near the
+  Rb source. Verified against real hardware, including recovery from a
+  stuck baseline and filtering of false jump rejections caused by bursted
+  signals.
+- `src/BiteLockDriver.h` / `src/BiteLockDriver.cpp` — pigpio edge driver
+  for the BITE lock-detect signal of the Efratom LPRO-101 (J1 pin 6,
+  GPIO27 via voltage divider): LOW = "Atomic lock", HIGH = "Warm-up". Not
+  yet empirically tested against real hardware.
+- `src/PigpioGuard.h` / `src/PigpioGuard.cpp` — process-wide, ref-counted
+  management of pigpio's `gpioInitialise()`/`gpioTerminate()`, so that
+  Tsic506Driver and BiteLockDriver (both pigpio users in the same process)
+  don't accidentally shut each other down.
+- `src/main_test_cli.cpp` — CLI smoke-test program (`--fll-gpio-tx`,
+  `--fll-gpio-rx`, `--gps`, `--adc`, `--tsic`, `--bite`), no UI.
+- `src/main_fll_gpio_test.cpp` — standalone hardware test tool for the
+  FLL software-serial link on GPIO5/6, directly against pigpio, no Qt.
+  Throwaway verification tool, not meant to stay permanently.
+- `app/GpsdoModel.h` / `app/GpsdoModel.cpp` — translation layer between
+  FllLink/GpsLink/Mcp3426Adc/Tsic506Driver/BiteLockDriver and the QML UI
+  (properties like `lockLabel`, `accuracyText`, `satsUsed`, `alarmText`,
+  `accHistory`, ...), including the manual alarm-latch reset
   (`clearFllAlarm()`).
-- `app/TimeModeSupervisor.h` / `app/TimeModeSupervisor.cpp` — automatische
-  orkestratie boven op GpsLink's GPS Time Mode-functies: verifieert bij
-  elke app-start (zodra `--gps` is opgegeven) of de antenne is verplaatst,
-  zonder aparte CLI-vlag.
-- `app/main.cpp` — QGuiApplication + QQmlApplicationEngine, parst de
-  CLI-argumenten (`--fll`/`--gps`/`--tsic`/`--adc`/`--bite`/
-  `--reset-survey-in`/...), opent de links/drivers en laadt `qml/main.qml`.
-- `qml/main.qml` — LCARS-kaderwerk (header met klok, linkerrail, footer)
-  rond de 9 pagina's, met swipe-navigatie en 180°-schermrotatie.
-- `qml/OverviewPage.qml` — pagina 1: lock-hero, accuracy-strip,
-  lamp-/xtal-placeholder, 2×3 stat-grid.
-- `qml/SkyplotPage.qml` — pagina 2: polair diagram van alle zichtbare
-  satellieten (NAV-SVINFO), gekleurd naar CN0, met sterrenbeelden-overlay.
-- `qml/FllStatePage.qml` — pagina 3: vier status-tiles
-  (Locked/Unlocked/Holdover/Disabled), 2×3-detailgrid, ruwe VE2ZAZ-regel.
-- `qml/GpsFixPage.qml` — pagina 4: fix type/HDOP/sats-tiles plus een
-  balkendiagram van de top-8 satellieten op CN0.
-- `qml/ChronoAnalogPage.qml` — pagina 5: analoge klok (Canvas), UTC/LOKAAL
-  aan weerszijden, stardate-regel.
-- `qml/ChronoDigitalPage.qml` — pagina 6: digitale klok, lokale tijd en UTC
-  boven elkaar, H/M/S-blokken met knipperende scheidingstekens.
-- `qml/AccuracyTrendPage.qml` — pagina 7: Δf/f-nauwkeurigheid-trend
-  (logaritmisch), zoombaar venster in minuten, plot van het lopend
-  gemiddelde uit `gpsdoModel.accHistory`.
-- `qml/LampAgingPage.qml` — pagina 8: lampspanning-veroudering (lineair,
-  zoom in dagen), los van de live Overview-waarde — wacht op de MCP3426.
-- `qml/TemperatureTrendPage.qml` — pagina 9: "Base plate"-temperatuur-trend
-  (TSic 506F), zelfde readout+zoom+chart-patroon als AccuracyTrendPage.
-- `qml/SurveyAccuracyTrendPage.qml` — pagina 10: GPS Survey-In-3D-
-  nauwkeurigheid-trend (lineair, zoom in uren), uit
-  `gpsdoModel.surveyInAccHistory` — leegt zichzelf bij elke verse
-  Survey-In-start (zie `GpsdoModel::onSurveyIn()`).
-- `qml/TrendChart.qml` — herbruikbare Canvas-trendgrafiek (log-Y en
-  lineair-Y) met raster, asaanduidingen en tooltip-op-tik/sleep.
-- `qml/DataTile.qml` — herbruikbare waarde-boven/label-onder-tegel voor
-  FLL-state/GPS-fix/nauwkeurigheid, incl. tappable-variant (alarm-reset).
-- `qml/StatTile.qml` — herbruikbare label+waarde-tegel (Overview-stijl).
-- `qml/ZoomToggle.qml` — herbruikbare tijdvenster-schakelaar voor de
-  trend-pagina's.
-- `qml/BackgroundGlow.qml` / `qml/StarField.qml` — decoratieve LCARS-
-  achtergrondelementen.
-- `qml/PageTitle.qml` — herbruikbare paginatitel-header.
+- `app/TimeModeSupervisor.h` / `app/TimeModeSupervisor.cpp` — automatic
+  orchestration on top of GpsLink's GPS Time Mode functions: verifies at
+  every app start (once `--gps` is given) whether the antenna has moved,
+  without a separate CLI flag.
+- `app/main.cpp` — QGuiApplication + QQmlApplicationEngine, parses the CLI
+  arguments (`--fll-gpio-tx`/`--fll-gpio-rx`/`--gps`/`--tsic`/`--adc`/
+  `--bite`/`--reset-survey-in`/...), opens the links/drivers and loads
+  `qml/main.qml`.
+- `qml/main.qml` — LCARS frame (header with clock, left rail, footer)
+  around the 10 pages, with swipe navigation and 180° screen rotation.
+- `qml/OverviewPage.qml` — page 1: lock hero, accuracy strip, lamp/xtal
+  placeholder, 2×3 stat grid.
+- `qml/SkyplotPage.qml` — page 2: polar diagram of all visible satellites
+  (NAV-SVINFO), colored by CN0, with a constellation overlay and a green
+  position-deviation track.
+- `qml/FllStatePage.qml` — page 3: four status tiles
+  (Locked/Unlocked/Holdover/Disabled), 2×3 detail grid, raw VE2ZAZ line.
+- `qml/GpsFixPage.qml` — page 4: fix type/accuracy/sats tiles plus a
+  vertical bar chart of all visible satellites by CN0.
+- `qml/ChronoAnalogPage.qml` — page 5: analog clock (Canvas), UTC/LOCAL on
+  either side, stardate line.
+- `qml/ChronoDigitalPage.qml` — page 6: digital clock, local time and UTC
+  stacked, H/M/S blocks with blinking separators.
+- `qml/AccuracyTrendPage.qml` — page 7: Δf/f accuracy trend (logarithmic),
+  zoomable window in minutes, plot of the running average from
+  `gpsdoModel.accHistory`.
+- `qml/LampAgingPage.qml` — page 8: lamp-voltage aging (linear, zoom in
+  days), separate from the live Overview value — waiting on the MCP3426.
+- `qml/TemperatureTrendPage.qml` — page 9: "Base plate" temperature trend
+  (TSic 506F), same readout+zoom+chart pattern as AccuracyTrendPage.
+- `qml/SurveyAccuracyTrendPage.qml` — page 10: GPS Survey-In 3D accuracy
+  trend (linear, zoom in hours), from `gpsdoModel.surveyInAccHistory` —
+  clears itself on every fresh Survey-In start (see
+  `GpsdoModel::onSurveyIn()`).
+- `qml/TrendChart.qml` — reusable Canvas trend chart (log-Y and linear-Y)
+  with grid, axis labels and tap/drag tooltip.
+- `qml/DataTile.qml` — reusable value-on-top/label-below tile for FLL
+  state/GPS fix/accuracy, including a tappable variant (alarm reset).
+- `qml/StatTile.qml` — reusable label+value tile (Overview style).
+- `qml/ZoomToggle.qml` — reusable time-window switch for the trend pages.
+- `qml/BackgroundGlow.qml` / `qml/StarField.qml` — decorative LCARS
+  background elements.
+- `qml/PageTitle.qml` — reusable page-title header.

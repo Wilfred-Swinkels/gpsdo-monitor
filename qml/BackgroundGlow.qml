@@ -1,13 +1,13 @@
 import QtQuick 2.15
 
-// BackgroundGlow.qml — hoek-gloed (rood linksboven/onder, blauw
-// rechtsboven/onder) + een zwak 40px technisch raster, precies de
-// achtergrond-truc uit de HTML-mockup (".device" se radial-gradients).
-// Eén keer getekend (geen doorlopende animatie) — goedkoop voor de Pi.
+// BackgroundGlow.qml — corner glow (red top-left/bottom, blue
+// top-right/bottom) + a faint 40px technical grid, exactly the
+// background trick from the HTML mockup (".device"'s radial gradients).
+// Drawn once (no continuous animation) — cheap for the Pi.
 //
-// Bewust FELLERE, apart benoemde rood/blauw-tinten i.p.v. de gedempte
-// colGold/colIce-paletkleuren die de rest van de UI gebruikt — op verzoek
-// duidelijk zichtbaar, niet subtiel.
+// Deliberately BRIGHTER, separately named red/blue tones rather than the
+// muted colGold/colIce palette colors used by the rest of the UI — by
+// request, clearly visible, not subtle.
 
 Canvas {
     id: root

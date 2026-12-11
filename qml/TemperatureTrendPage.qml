@@ -1,17 +1,18 @@
 import QtQuick 2.15
 
-// TemperatureTrendPage.qml — pagina 9: "Base plate"-temperatuur-trend
-// (TSic 506F, GPIO17), op verzoek 18-08-2026 ("een grafiek pagina waar ik
-// de tijd kan selecteren zoals op het stabiliteits scherm").
+// TemperatureTrendPage.qml — page 9: "Base plate" temperature trend
+// (TSic 506F, GPIO17), requested on 18-08-2026 ("a chart page where I can
+// select the time range like on the stability screen").
 //
-// Volgt bewust exact hetzelfde patroon als AccuracyTrendPage.qml (readout-
-// rij + ZoomToggle + TrendChart + bijschrift), met dezelfde tijdvenster-
-// opties (30m/1u/3u/6u/Alles) als de nauwkeurigheid-trendpagina ("het
-// stabiliteits scherm") — maar met een LINEAIRE Y-as i.p.v. logaritmisch
-// (temperatuur heeft geen orde-grootte-bereik zoals Δf/f), naar analogie
-// van LampAgingPage.qml. Plot gpsdoModel.tempHistory rechtstreeks (geen
-// aparte "avg"-reeks zoals bij Accuracy — temperatuur is niet gekwantiseerd
-// zoals de FLL-freq.-uitlezing, dus middelen is hier niet nodig).
+// Deliberately follows exactly the same pattern as AccuracyTrendPage.qml
+// (readout row + ZoomToggle + TrendChart + caption), with the same time-
+// window options (30m/1h/3h/6h/All) as the accuracy trend page ("the
+// stability screen") — but with a LINEAR Y-axis instead of logarithmic
+// (temperature doesn't have an order-of-magnitude range like Δf/f), by
+// analogy with LampAgingPage.qml. Plots gpsdoModel.tempHistory directly
+// (no separate "avg" series like Accuracy has — temperature isn't
+// quantized the way the FLL freq. readout is, so averaging isn't needed
+// here).
 
 Item {
     id: page
@@ -97,7 +98,7 @@ Item {
                     valuePixelSize: 16
                     uiScale: page.uiScale; colTile: page.colTile; colBorder: page.colBorder
                     colInkDim: page.colInkDim; colIce: page.colIce
-                    label: "NU"; value: page.fmtT(page.latestValue())
+                    label: "NOW"; value: page.fmtT(page.latestValue())
                 }
                 DataTile {
                     width: (readoutRow.width - 2 * readoutRow.spacing) / 3
@@ -105,7 +106,7 @@ Item {
                     valuePixelSize: 16
                     uiScale: page.uiScale; colTile: page.colTile; colBorder: page.colBorder
                     colInkDim: page.colInkDim; colIce: page.colIce
-                    label: "GEM. IN VENSTER"; value: page.fmtT(page.avgInWindow(page.windowMinutes * 60))
+                    label: "AVG IN WINDOW"; value: page.fmtT(page.avgInWindow(page.windowMinutes * 60))
                 }
                 DataTile {
                     width: (readoutRow.width - 2 * readoutRow.spacing) / 3
@@ -113,7 +114,7 @@ Item {
                     valuePixelSize: 14
                     uiScale: page.uiScale; colTile: page.colTile; colBorder: page.colBorder
                     colInkDim: page.colInkDim; colIce: page.colIce
-                    label: "BEREIK"; value: page.rangeText(page.windowMinutes * 60)
+                    label: "RANGE"; value: page.rangeText(page.windowMinutes * 60)
                 }
             }
 
@@ -126,10 +127,10 @@ Item {
                 colInkDim: page.colInkDim
                 options: [
                     { label: "30m", value: 30 },
-                    { label: "1u", value: 60 },
-                    { label: "3u", value: 180 },
-                    { label: "6u", value: 360 },
-                    { label: "Alles", value: 0 }
+                    { label: "1h", value: 60 },
+                    { label: "3h", value: 180 },
+                    { label: "6h", value: 360 },
+                    { label: "All", value: 0 }
                 ]
                 selectedValue: page.windowMinutes
                 onSelected: (v) => page.windowMinutes = v
@@ -154,7 +155,7 @@ Item {
                 id: caption
                 width: parent.width
                 wrapMode: Text.WordWrap
-                text: "TSic 506F ZACwire-sensor op GPIO17 — temperatuur van de bodemplaat, bedoeld om later te correleren met Δf/f-drift van de Rb-bron."
+                text: "TSic 506F ZACwire sensor on GPIO17 — base plate temperature, intended to later be correlated with Δf/f drift of the Rb source."
                 color: page.colInkDim
                 font.pixelSize: 10 * page.uiScale
                 font.italic: true

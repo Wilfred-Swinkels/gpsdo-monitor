@@ -1,18 +1,19 @@
 import QtQuick 2.15
 
-// AccuracyTrendPage.qml — pagina 7: nauwkeurigheids-trend (Δf/f), met een
-// readout-rij, een zoom-schakelaar (venster in minuten, 0=alles), een
-// logaritmische TrendChart en een bijschrift dat de meetmethode uitlegt.
+// AccuracyTrendPage.qml — page 7: accuracy trend (Δf/f), with a readout
+// row, a zoom toggle (window in minutes, 0=all), a logarithmic TrendChart
+// and a caption explaining the measurement method.
 //
-// Op verzoek plot de grafiek de "avg"-reeks uit gpsdoModel.accHistory (het
-// lopende gemiddelde sinds het begin van de huidige ononderbroken
-// "L"-periode — zelfde waarde als het "avg:"-panel op het Overview-scherm)
-// i.p.v. de rauwe instant-samples ("v"). Die rauwe reeks is gekwantiseerd
-// in stappen van 6,25e-9 (zie GpsdoModel::computeAccuracyValue()) en oogt
-// daardoor als een grillige trap i.p.v. een trend; het gemiddelde middelt
-// die kwantisatiestap juist geleidelijk weg. Punten van vóór de eerste
-// lock (of tijdens Unlocked/Holdover, waar geen gemiddelde is) hebben geen
-// "avg"-veld en worden hier weggefilterd — zie avgHistoryPoints().
+// On request, the chart plots the "avg" series from gpsdoModel.accHistory
+// (the running average since the start of the current unbroken "L"
+// period — same value as the "avg:" panel on the Overview screen)
+// instead of the raw instant samples ("v"). That raw series is quantized
+// in steps of 6.25e-9 (see GpsdoModel::computeAccuracyValue()) and as a
+// result looks like a jagged staircase rather than a trend; the average
+// gradually smooths out that quantization step. Points from before the
+// first lock (or during Unlocked/Holdover, where there is no average)
+// have no "avg" field and are filtered out here — see
+// avgHistoryPoints().
 
 Item {
     id: page
@@ -68,10 +69,10 @@ Item {
         return pts[pts.length - 1].v
     }
 
-    // Voor de grafiek: alleen de punten met een "avg"-veld (zie
-    // GpsdoModel::pushAccHistoryPoint()), en dan als {t, v: avg} zodat
-    // TrendChart (generiek, verwacht {t, v}) er zonder aanpassing mee kan
-    // tekenen.
+    // For the chart: only the points that have an "avg" field (see
+    // GpsdoModel::pushAccHistoryPoint()), reshaped as {t, v: avg} so that
+    // TrendChart (generic, expects {t, v}) can draw them without
+    // modification.
     function avgHistoryPoints() {
         var pts = gpsdoModel.accHistory
         if (!pts) return []
@@ -98,7 +99,7 @@ Item {
                 uiScale: page.uiScale
                 colIce: page.colIce
                 colGold: page.colGold
-                text: "Nauwkeurigheid — trend"
+                text: "Accuracy — trend"
             }
 
             Row {
@@ -113,7 +114,7 @@ Item {
                     valuePixelSize: 16
                     uiScale: page.uiScale; colTile: page.colTile; colBorder: page.colBorder
                     colInkDim: page.colInkDim; colIce: page.colIce
-                    label: "NU (16S)"; value: page.fmtE(page.latestValue())
+                    label: "NOW (16S)"; value: page.fmtE(page.latestValue())
                 }
                 DataTile {
                     width: (readoutRow.width - 2 * readoutRow.spacing) / 3
@@ -121,7 +122,7 @@ Item {
                     valuePixelSize: 16
                     uiScale: page.uiScale; colTile: page.colTile; colBorder: page.colBorder
                     colInkDim: page.colInkDim; colIce: page.colIce
-                    label: "GEM. IN VENSTER"; value: page.fmtE(page.avgInWindow(page.windowMinutes * 60))
+                    label: "AVG IN WINDOW"; value: page.fmtE(page.avgInWindow(page.windowMinutes * 60))
                 }
                 DataTile {
                     width: (readoutRow.width - 2 * readoutRow.spacing) / 3
@@ -129,7 +130,7 @@ Item {
                     valuePixelSize: 16
                     uiScale: page.uiScale; colTile: page.colTile; colBorder: page.colBorder
                     colInkDim: page.colInkDim; colIce: page.colIce
-                    label: "SINDS LOCK"; value: page.fmtE(page.avgSinceLock())
+                    label: "SINCE LOCK"; value: page.fmtE(page.avgSinceLock())
                 }
             }
 
@@ -142,10 +143,10 @@ Item {
                 colInkDim: page.colInkDim
                 options: [
                     { label: "30m", value: 30 },
-                    { label: "1u", value: 60 },
-                    { label: "3u", value: 180 },
-                    { label: "6u", value: 360 },
-                    { label: "Alles", value: 0 }
+                    { label: "1h", value: 60 },
+                    { label: "3h", value: 180 },
+                    { label: "6h", value: 360 },
+                    { label: "All", value: 0 }
                 ]
                 selectedValue: page.windowMinutes
                 onSelected: (v) => page.windowMinutes = v
@@ -174,7 +175,7 @@ Item {
                 id: caption
                 width: parent.width
                 wrapMode: Text.WordWrap
-                text: "Δf/f uit VE2ZAZ freq.-uitlezing t.o.v. 0x6800 (veld 6) — lopend gemiddelde sinds de laatste ononderbroken lock, niet de rauwe sample-voor-sample uitlezing. Werkt gewoon in de normale M01-steady-state; er is geen M02/geaccumuleerd-verschil voor nodig. As toont |Δf/f|: ijsblauw = positief, oranje = negatief."
+                text: "Δf/f from the VE2ZAZ freq. readout relative to 0x6800 (field 6) — running average since the last unbroken lock, not the raw sample-by-sample readout. Works fine in the normal M01 steady state; no M02/accumulated-difference is needed for it. Axis shows |Δf/f|: ice blue = positive, orange = negative."
                 color: page.colInkDim
                 font.pixelSize: 10 * page.uiScale
                 font.italic: true

@@ -44,20 +44,20 @@ or directly:
 
 ```sh
 QT_QPA_PLATFORM=eglfs QT_QPA_EGLFS_HIDECURSOR=1 ./build/gpsdo_app \
-    --fll /dev/ttyUSB0 --gps /dev/ttyACM0 --tsic 17 --adc /dev/i2c-1 --bite 27
+    --fll-gpio-tx 5 --fll-gpio-rx 6 --gps /dev/serial0 --tsic 17 --adc /dev/i2c-1 --bite 27
 ```
 
-All five device flags (`--fll`, `--gps`, `--tsic`, `--adc`, `--bite`) are
-optional — omitting one just leaves that part of the UI at `"—"` instead
-of crashing. `--tsic`/`--bite` require root (pigpio talks to
-`/dev/gpiomem` directly).
+All device flags (`--fll-gpio-tx`/`--fll-gpio-rx`, `--gps`, `--tsic`,
+`--adc`, `--bite`) are optional — omitting one just leaves that part of the
+UI at `"—"` instead of crashing. `--fll-gpio-tx`/`--tsic`/`--bite` require
+root (pigpio talks to `/dev/gpiomem` directly).
 
 No automated test suite exists. Hardware verification is done via a
 headless CLI smoke-test binary instead:
 
 ```sh
-./build/gpsdo_test_cli --fll /dev/ttyUSB0
-./build/gpsdo_test_cli --gps /dev/ttyACM0
+sudo ./build/gpsdo_test_cli --fll-gpio-tx 5 --fll-gpio-rx 6
+./build/gpsdo_test_cli --gps /dev/serial0
 ./build/gpsdo_test_cli --adc /dev/i2c-1
 sudo ./build/gpsdo_test_cli --tsic 17
 sudo ./build/gpsdo_test_cli --bite 27
@@ -75,14 +75,14 @@ Three build targets share one static core library (`gpsdo_core`,
 `CMakeLists.txt`):
 
 - **`gpsdo_core`** (`src/`) — hardware/protocol layer, no UI dependency:
-  `FllLink` (serial link + fast-lock strategy for the VE2ZAZ FLL
-  controller), `GpsLink` (UBX protocol to the u-blox LEA-5T: skyplot,
-  fix/DOP, GPS Time Mode), `Mcp3426Adc` (I2C ADC for lamp/xtal voltage),
-  `Tsic506Driver` and `BiteLockDriver` (pigpio GPIO drivers for
+  `FllLink` (bit-bang serial link on GPIO5/6 + fast-lock strategy for the
+  VE2ZAZ FLL controller), `GpsLink` (UBX protocol to the u-blox NEO-M8P-2:
+  skyplot, fix/DOP, GPS Time Mode), `Mcp3426Adc` (I2C ADC for lamp/xtal
+  voltage), `Tsic506Driver` and `BiteLockDriver` (pigpio GPIO drivers for
   temperature and lock-detect). `PigpioGuard` ref-counts pigpio's global
-  `gpioInitialise()`/`gpioTerminate()` so the two pigpio-based drivers
-  (Tsic506Driver, BiteLockDriver) don't tear down pigpio out from under
-  each other when both run in the same process.
+  `gpioInitialise()`/`gpioTerminate()` so the pigpio-based drivers
+  (FllLink, Tsic506Driver, BiteLockDriver) don't tear down pigpio out from
+  under each other when they run in the same process.
 - **`gpsdo_test_cli`** (`src/main_test_cli.cpp`) — headless smoke test
   linking only `gpsdo_core`, used to verify wiring/drivers against real
   hardware independent of the UI.
@@ -94,19 +94,18 @@ Three build targets share one static core library (`gpsdo_core`,
   and automatically checks on every app start (when `--gps` is given)
   whether the antenna has moved, without a dedicated CLI flag.
   `app/main.cpp` parses CLI args, wires up the links/drivers, and loads
-  `qml/main.qml`. The QML side is a swipeable 9-page LCARS-style UI
+  `qml/main.qml`. The QML side is a swipeable 10-page LCARS-style UI
   (Overview, Skyplot, FLL-state, GPS-fix, analog clock, digital clock,
-  accuracy trend, lamp-aging trend, temperature trend) sharing a few
-  reusable components (`TrendChart.qml`, `DataTile.qml`, `StatTile.qml`,
-  `ZoomToggle.qml`).
+  accuracy trend, lamp-aging trend, temperature trend, Survey-In accuracy
+  trend) sharing a few reusable components (`TrendChart.qml`,
+  `DataTile.qml`, `StatTile.qml`, `ZoomToggle.qml`).
 
 Hardware status (see README.md "Status" for the current, most detailed
-picture): FllLink and GpsLink are hardware-verified. Tsic506Driver is
-hardware-verified, including baseline-stuck recovery and false
-temperature-jump rejection from bursted signals. BiteLockDriver is
-implemented but **not yet empirically tested** against real hardware.
-Mcp3426Adc is implemented but **not yet wired** (PCB in progress) — the
-lamp/xtal voltage tiles are placeholders until then.
+picture): FllLink, GpsLink, Tsic506Driver, and BiteLockDriver are all
+hardware-verified (Tsic506Driver including baseline-stuck recovery and
+false temperature-jump rejection from bursted signals). Mcp3426Adc is
+implemented but **not yet wired** (PCB in progress) — the lamp/xtal
+voltage tiles are placeholders until then.
 
 ## Notes
 

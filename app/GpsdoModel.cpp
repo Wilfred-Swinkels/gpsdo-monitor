@@ -1,8 +1,8 @@
 // GpsdoModel.cpp
 //
-// Zie GpsdoModel.h voor het waarom van de aanpak. Deze file bevat alleen
-// "vertaal"-logica (ruwe FllStatus/GpsFix/GpsSatellite -> weergave-strings
-// en -lijsten), geen I/O.
+// See GpsdoModel.h for the rationale behind the approach. This file only
+// contains "translation" logic (raw FllStatus/GpsFix/GpsSatellite ->
+// display strings and lists), no I/O.
 
 #include "GpsdoModel.h"
 
@@ -20,7 +20,7 @@ GpsdoModel::GpsdoModel(QObject *parent) : QObject(parent) {
 }
 
 void GpsdoModel::attachFllLink(FllLink *link) {
-    m_fllLink = link; // zie clearFllAlarm()
+    m_fllLink = link; // see clearFllAlarm()
     connect(link, &FllLink::statusUpdated, this, &GpsdoModel::onFllStatus);
     connect(link, &FllLink::lockAcquired, this, &GpsdoModel::lockAcquired);
     connect(link, &FllLink::lockLost, this, &GpsdoModel::lockLost);
@@ -30,23 +30,23 @@ void GpsdoModel::attachFllLink(FllLink *link) {
 void GpsdoModel::clearFllAlarm() {
     if (!m_fllLink)
         return;
-    // Zie de toelichting bij de declaratie in GpsdoModel.h: "A" wist alleen
-    // de weergave-vlag op de VE2ZAZ, geen effect op DAC/regellus.
+    // See the explanation at the declaration in GpsdoModel.h: "A" only
+    // clears the display flag on the VE2ZAZ, no effect on the DAC/control
+    // loop.
     m_fllLink->sendCommand(QStringLiteral("A"));
-    qInfo().noquote() << "Alarm latch handmatig gewist via UI ('A' naar VE2ZAZ gestuurd).";
+    qInfo().noquote() << "Alarm latch manually cleared via UI ('A' sent to VE2ZAZ).";
 
-    // Optimistische UI-update (24-08-2026, op verzoek van Wilfred: "als je
-    // dan netjes het alarm reset, doe dat dan ook op het display"). Zonder
-    // dit bleef ALARM LATCH tot de eerstvolgende 16s-statusregel nog de
-    // oude waarde tonen — de flash-animatie op DataTile.qml laat al zien
-    // dát er getikt is, maar niet dat het alarm ook echt weg is. '.' is
-    // dezelfde sentinel die de VE2ZAZ zelf gebruikt voor "geen alarm" (zie
-    // alarmText() hieronder), dus dit toont precies dezelfde tekst als een
-    // echte "geen alarm"-statusregel zou geven. Puur optimistisch: de
-    // eerstvolgende echte statusregel overschrijft dit toch weer met de
-    // werkelijke waarde, dus als het alarm onverhoopt blijft staan (bv.
-    // een nieuwe fout tussen de tik en die volgende regel) corrigeert het
-    // zichzelf vanzelf binnen 16s.
+    // Optimistic UI update (24-08-2026, at Wilfred's request: "if you're
+    // going to reset the alarm properly, do it on the display too").
+    // Without this, ALARM LATCH kept showing the old value until the next
+    // 16s status line — the flash animation on DataTile.qml already shows
+    // THAT a tap happened, but not that the alarm is actually gone. '.' is
+    // the same sentinel the VE2ZAZ itself uses for "no alarm" (see
+    // alarmText() below), so this shows exactly the same text a real "no
+    // alarm" status line would give. Purely optimistic: the next real
+    // status line overwrites this with the actual value anyway, so if the
+    // alarm unexpectedly stays set (e.g. a new fault between the tap and
+    // that next line) it corrects itself within 16s.
     if (m_fllStatus.valid) {
         m_fllStatus.alarmLatch = QLatin1Char('.');
         emit fllChanged();
@@ -60,15 +60,14 @@ void GpsdoModel::attachGpsLink(GpsLink *link) {
 }
 
 void GpsdoModel::attachTsic506(Tsic506Driver *driver) {
-    m_tsicDriver = driver; // zie de scheduler-toelichting bij m_tsicDriver in de .h
+    m_tsicDriver = driver; // see the scheduler explanation at m_tsicDriver in the .h
     connect(driver, &Tsic506Driver::temperatureRead, this, &GpsdoModel::onTsicTemperature);
 
-    // GEEN pause() hier: attachTsic506() wordt in main.cpp vóór
-    // tsicDriver.start() aangeroepen, dus pause() zou hier nog een no-op
-    // zijn (m_pigpioReady staat pas na start() op true) — zie de eerste-
-    // tick-afhandeling in onTsicScheduleTick() voor waar het "begin
-    // gepauzeerd"-moment daadwerkelijk gebeurt, onafhankelijk van die
-    // aanroepvolgorde.
+    // NO pause() here: attachTsic506() is called in main.cpp BEFORE
+    // tsicDriver.start(), so pause() would still be a no-op here
+    // (m_pigpioReady only becomes true after start()) — see the
+    // first-tick handling in onTsicScheduleTick() for where the "start
+    // paused" moment actually happens, independent of that call order.
     connect(&m_tsicScheduleTimer, &QTimer::timeout, this, &GpsdoModel::onTsicScheduleTick);
     m_tsicScheduleTimer.start(100);
 }
@@ -81,23 +80,23 @@ void GpsdoModel::attachBiteLock(BiteLockDriver *driver) {
     connect(driver, &BiteLockDriver::lockChanged, this, &GpsdoModel::onBiteLockChanged);
 }
 
-// Zie de toelichting bij de declaratie in GpsdoModel.h. Simpel CSV-formaat
-// ("epoch,volt" per regel) i.p.v. iets zwaarders (SQLite/JSON) — bij 1
-// punt/uur is dit hooguit een paar honderd KB per jaar, en een platte
-// append-only tekstfile is triviaal te inspecteren/plotten met externe
-// tools (Excel/gnuplot) mocht dat ooit nuttig zijn.
+// See the explanation at the declaration in GpsdoModel.h. Simple CSV
+// format ("epoch,volt" per line) instead of something heavier
+// (SQLite/JSON) — at 1 point/hour this is at most a few hundred KB per
+// year, and a flat append-only text file is trivial to inspect/plot with
+// external tools (Excel/gnuplot) should that ever be useful.
 void GpsdoModel::loadLampHistory(const QString &path) {
     m_lampHistoryFilePath = path;
 
     QFile file(path);
     if (!file.exists()) {
-        // Eerste run, of pad expres nog niet aangemaakt — geen fout, gewoon
-        // leeg beginnen. Het bestand wordt vanzelf aangemaakt bij het eerste
-        // gepushte punt (zie pushLampHistoryPoint()).
+        // First run, or the path was deliberately not created yet — not
+        // an error, just start empty. The file gets created automatically
+        // on the first pushed point (see pushLampHistoryPoint()).
         return;
     }
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        qWarning().noquote() << QStringLiteral("lampHistory: kon %1 niet openen om te lezen, begin leeg.").arg(path);
+        qWarning().noquote() << QStringLiteral("lampHistory: could not open %1 for reading, starting empty.").arg(path);
         return;
     }
 
@@ -109,7 +108,7 @@ void GpsdoModel::loadLampHistory(const QString &path) {
             continue;
         const QStringList parts = line.split(QLatin1Char(','));
         if (parts.size() != 2)
-            continue; // corrupte/onverwachte regel, gewoon overslaan i.p.v. hele lading te laten falen
+            continue; // corrupt/unexpected line, just skip instead of failing the whole load
         bool tOk = false, vOk = false;
         const double t = parts.at(0).toDouble(&tOk);
         const double v = parts.at(1).toDouble(&vOk);
@@ -123,23 +122,23 @@ void GpsdoModel::loadLampHistory(const QString &path) {
     }
     file.close();
 
-    // Zelfde harde cap als pushLampHistoryPoint() — als het bestand ooit
-    // groter is dan de cap (bv. handmatig aangevuld), alleen de nieuwste
-    // punten behouden.
+    // Same hard cap as pushLampHistoryPoint() — if the file is ever larger
+    // than the cap (e.g. manually appended to), only keep the newest
+    // points.
     while (loaded.size() > 20000)
         loaded.removeFirst();
 
     m_lampHistory = loaded;
 
-    // Throttle laten doorlopen vanaf het laatst geladen punt i.p.v. na het
-    // laden meteen weer een nieuw punt te pushen bij de eerstvolgende ADC-
-    // sample (zou een kunstmatig dicht-op-elkaar punt geven t.o.v. de
-    // 1x/uur-bedoeling).
+    // Let the throttle continue from the last loaded point instead of
+    // immediately pushing a new point on the next ADC sample right after
+    // loading (that would give an artificially close-together point
+    // relative to the once-per-hour intent).
     if (!m_lampHistory.isEmpty()) {
         m_lastLampHistoryPushEpoch = m_lampHistory.constLast().toMap().value(QStringLiteral("t")).toDouble();
     }
 
-    qInfo().noquote() << QStringLiteral("lampHistory: %1 bestaand(e) punt(en) geladen uit %2.")
+    qInfo().noquote() << QStringLiteral("lampHistory: loaded %1 existing point(s) from %2.")
                               .arg(m_lampHistory.size())
                               .arg(path);
 }
@@ -149,38 +148,39 @@ void GpsdoModel::onFllStatus(const FllStatus &status) {
     emit fllChanged();
 
     if (status.valid) {
-        // Eerste keer dat we "L" zien sinds het starten van de app: dit is
-        // het ankerpunt voor de "sinds lock"-uitlezing op de
-        // nauwkeurigheid-trendpagina. Geen persistente opslag, dus na een
-        // herstart begint dit gewoon opnieuw — eerlijker dan doen alsof we
-        // weten wanneer het écht gelockt is (dat kan al veel eerder zijn
-        // geweest, vóór deze app draaide).
+        // First time we see "L" since the app started: this is the anchor
+        // point for the "since lock" readout on the accuracy trend page.
+        // No persistent storage, so this simply starts over after a
+        // restart — more honest than pretending we know when it ACTUALLY
+        // first locked (that could have been much earlier, before this
+        // app was even running).
         if (status.state == QLatin1Char('L') && m_lockStartEpoch == 0.0) {
             m_lockStartEpoch = QDateTime::currentMSecsSinceEpoch() / 1000.0;
         }
 
-        // Lopend gemiddelde, ALLEEN over samples tijdens een ononderbroken
-        // "L"-periode — zie computeAccuracyAvgValue()/accuracyAvgText()
-        // hieronder voor het waarom (middelt kwantisatieruis weg, maar is
-        // zinloos tijdens Unlocked/Holdover, dus dan resetten i.p.v. door-
-        // middelen met acquisitie-ruis). Bewust VOOR pushAccHistoryPoint()
-        // bijgewerkt, zodat het "avg"-veld van het zo-meteen gepushte punt
-        // deze sample al meetelt i.p.v. een sample achterloopt.
+        // Running average, ONLY over samples during an uninterrupted "L"
+        // period — see computeAccuracyAvgValue()/accuracyAvgText() below
+        // for why (averages out quantization noise, but is meaningless
+        // during Unlocked/Holdover, so reset then instead of continuing
+        // to average in acquisition noise). Deliberately updated BEFORE
+        // pushAccHistoryPoint(), so the "avg" field of the point pushed
+        // right after already includes this sample instead of lagging one
+        // sample behind.
         //
-        // Bugfix (18-08-2026, gemeld door Wilfred: "spikes van de
-        // holdover" in de nauwkeurigheid-trendgrafiek). `pushAccHistoryPoint()`
-        // stond hieronder ONVOORWAARDELIJK voor elke geldige statusregel,
-        // dus ook tijdens Unlocked/Holdover — die punten kregen dan wel geen
-        // "avg"-veld (avgHistoryPoints() in AccuracyTrendPage.qml filtert
-        // die er terecht uit voor de grafieklijn zelf), MAAR de rauwe "v"
-        // van diezelfde punten werd nog wél meegeteld door de
-        // "GEM. IN VENSTER"/"SINDS LOCK"/"NU (16S)"-uitlezingen bovenaan de
-        // pagina (`avgInWindow()`/`avgSinceLock()`/`latestValue()` in
-        // AccuracyTrendPage.qml lezen gewoon `.v` van ALLE punten in hun
-        // venster, zonder op een "avg"-veld te filteren) — vandaar de
-        // storende sprongen. Gefixt door hier simpelweg helemaal geen punt
-        // meer te pushen buiten een "L"-periode, i.p.v. per-uitlezing te
-        // gaan filteren op meerdere plekken in QML.
+        // Bugfix (18-08-2026, reported by Wilfred: "spikes from the
+        // holdover" in the accuracy trend chart). `pushAccHistoryPoint()`
+        // used to be called below UNCONDITIONALLY for every valid status
+        // line, including during Unlocked/Holdover — those points didn't
+        // get an "avg" field (avgHistoryPoints() in AccuracyTrendPage.qml
+        // correctly filters those out for the chart line itself), BUT the
+        // raw "v" of those same points was still counted by the
+        // "AVG IN WINDOW"/"SINCE LOCK"/"NOW (16S)" readouts at the top of
+        // the page (`avgInWindow()`/`avgSinceLock()`/`latestValue()` in
+        // AccuracyTrendPage.qml simply read `.v` from ALL points in their
+        // window, without filtering on an "avg" field) — hence the
+        // disruptive jumps. Fixed by simply no longer pushing a point at
+        // all outside an "L" period, instead of filtering per-readout in
+        // multiple places in QML.
         if (status.state == QLatin1Char('L')) {
             if (m_avgAccCount == 0)
                 m_avgAccWindowStartEpoch = QDateTime::currentMSecsSinceEpoch() / 1000.0;
@@ -196,17 +196,17 @@ void GpsdoModel::onFllStatus(const FllStatus &status) {
 }
 
 void GpsdoModel::onGpsFix(const GpsFix &fix) {
-    // Tevens de activiteitsreferentie voor de TSic-sample-scheduler (zie
-    // m_lastGpsActivityEpoch in de .h) — fixUpdated vuurt aan het eind van
-    // elke ~1Hz GPS-NAV-cyclus, dus dit markeert "net een seriële burst
-    // gehad" zodat onTsicScheduleTick() daar even bij vandaan blijft.
+    // Also the activity reference for the TSic sample scheduler (see
+    // m_lastGpsActivityEpoch in the .h) — fixUpdated fires at the end of
+    // every ~1Hz GPS NAV cycle, so this marks "just had a serial burst" so
+    // onTsicScheduleTick() stays clear of it for a bit.
     m_lastGpsActivityEpoch = QDateTime::currentMSecsSinceEpoch() / 1000.0;
     m_gpsFix = fix;
     emit gpsChanged();
 
-    // Positie-deviatie-track (Skyplot-overlay) — alleen zinvol met zowel een
-    // ECEF-positie (NAV-SOL) als lat/lon (NAV-POSLLH, nodig als referentie-
-    // hoek voor de Oost/Noord-rotatie hieronder).
+    // Position-deviation track (Skyplot overlay) — only meaningful with
+    // both an ECEF position (NAV-SOL) and lat/lon (NAV-POSLLH, needed as
+    // the reference angle for the East/North rotation below).
     if (fix.hasEcef && fix.hasPosition) {
         m_ecefHistory.append({fix.ecefXcm / 100.0, fix.ecefYcm / 100.0, fix.ecefZcm / 100.0});
         while (m_ecefHistory.size() > kPositionDeviationHistoryCap)
@@ -215,14 +215,14 @@ void GpsdoModel::onGpsFix(const GpsFix &fix) {
     }
 }
 
-// Herberekent positionDeviationTrack: elk punt in m_ecefHistory uitgedrukt
-// als lokale Oost/Noord-offset (meter) t.o.v. het ALLERLAATSTE punt (dus
-// niet t.o.v. een vast gemiddelde) — op verzoek 10-12-2026: "het referentie
-// punt is de laatst binnengekomen positie, de rest van het spoor wordt
-// steeds verplaatst". Standaard ECEF->lokaal-ENU-rotatie met de breedte-/
-// lengtegraad van het referentiepunt zelf (rotatiehoek verandert per
-// definitie verwaarloosbaar tussen opeenvolgende fixes op deze schaal, dus
-// één rotatiematrix voor de hele buffer volstaat).
+// Recomputes positionDeviationTrack: each point in m_ecefHistory expressed
+// as a local East/North offset (meters) relative to the VERY LATEST point
+// (so not relative to a fixed average) — requested 10-12-2026: "the
+// reference point is the most recently received position, the rest of the
+// track keeps shifting". Standard ECEF->local-ENU rotation using the
+// latitude/longitude of the reference point itself (the rotation angle by
+// definition changes negligibly between consecutive fixes at this scale,
+// so one rotation matrix for the whole buffer suffices).
 void GpsdoModel::updatePositionDeviationTrack(double latDeg, double lonDeg) {
     if (m_ecefHistory.isEmpty()) {
         m_positionDeviationTrack.clear();
@@ -264,12 +264,12 @@ void GpsdoModel::onSurveyIn(const SurveyInStatus &status) {
     emit surveyInChanged();
 
     if (status.durationSec < previousDuration) {
-        // De module's eigen duur-teller is teruggevallen -- dit is een
-        // NIEUWE Survey-In (bv. na --reset-survey-in of een handmatige
-        // herstart), niet een voortzetting. Oude geschiedenis hoort daar
-        // niet meer bij: anders toont de grafiek een misleidende sprong
-        // tussen twee losse pogingen (bv. een slechte-antenne-periode
-        // gevolgd door een verse start met een andere antenne).
+        // The module's own duration counter has dropped back -- this is a
+        // NEW Survey-In (e.g. after --reset-survey-in or a manual
+        // restart), not a continuation. Old history no longer belongs to
+        // it: otherwise the chart would show a misleading jump between
+        // two separate attempts (e.g. a bad-antenna period followed by a
+        // fresh start with a different antenna).
         m_surveyInAccHistory.clear();
         m_lastSurveyInHistoryEpoch = 0.0;
         emit surveyInAccHistoryChanged();
@@ -277,9 +277,9 @@ void GpsdoModel::onSurveyIn(const SurveyInStatus &status) {
 
     if (status.active || status.valid) {
         const double epoch = QDateTime::currentMSecsSinceEpoch() / 1000.0;
-        // NAV-SVIN komt ~1x/seconde binnen; dat zou bij een meerdere-uren-
-        // tot-dagen-durende Survey-In al snel tienduizenden punten geven.
-        // 1 punt per 30s is ruim genoeg voor een trend over uren/dagen.
+        // NAV-SVIN arrives ~1x/second; for a Survey-In lasting several
+        // hours to days that would quickly add up to tens of thousands of
+        // points. 1 point per 30s is plenty for a trend over hours/days.
         if (m_lastSurveyInHistoryEpoch <= 0.0 || epoch - m_lastSurveyInHistoryEpoch >= 30.0) {
             const double accuracyM = std::sqrt(static_cast<double>(status.meanVarMm2)) / 1000.0;
             pushSurveyInAccHistoryPoint(epoch, accuracyM);
@@ -289,28 +289,28 @@ void GpsdoModel::onSurveyIn(const SurveyInStatus &status) {
 }
 
 void GpsdoModel::onRawFllLine(const QByteArray &line) {
-    // Activiteitsreferentie voor de TSic-sample-scheduler, zie onGpsFix()
-    // hierboven — FLL stuurt maar ~1x/16s, maar diezelfde marge geldt.
+    // Activity reference for the TSic sample scheduler, see onGpsFix()
+    // above — FLL only sends ~1x/16s, but the same margin applies.
     m_lastFllActivityEpoch = QDateTime::currentMSecsSinceEpoch() / 1000.0;
     m_rawFllLine = QString::fromLatin1(line).trimmed();
     emit rawFllLineChanged();
 }
 
-// TSic-sample-scheduler (03-09-2026): zie de toelichting bij m_tsicDriver
-// e.a. in de .h. Draait op een timer i.p.v. continu te luisteren — probeert
-// alleen te resume()n als er al kTsicSampleIntervalS verstreken is sinds de
-// laatst geaccepteerde meting (of er nog nooit een was) EN het minstens
-// kTsicQuietMarginS geleden is sinds de laatste FLL/GPS-seriële-activiteit.
+// TSic sample scheduler (03-09-2026): see the explanation at m_tsicDriver
+// etc. in the .h. Runs on a timer instead of listening continuously —
+// only tries to resume() if kTsicSampleIntervalS has already passed since
+// the last accepted measurement (or there never was one) AND at least
+// kTsicQuietMarginS has passed since the last FLL/GPS serial activity.
 void GpsdoModel::onTsicScheduleTick() {
     if (!m_tsicDriver || m_tsicListening)
         return;
 
-    // Eerste tick ná Tsic506Driver::start(): de driver luistert op dit punt
-    // nog continu (start() registreert de callback direct, zie
-    // attachTsic506() hierboven voor waarom pause() daar nog niet kon).
-    // Pauzeer 'm hier voor het eerst en wacht op de eerstvolgende tick om
-    // daadwerkelijk een poging te wagen — voorkomt dat deze tick zowel
-    // pauzeert als meteen weer resume()t.
+    // First tick AFTER Tsic506Driver::start(): at this point the driver is
+    // still listening continuously (start() registers the callback right
+    // away, see attachTsic506() above for why pause() couldn't happen
+    // there yet). Pause it here for the first time and wait for the next
+    // tick to actually make an attempt — prevents this tick from both
+    // pausing and immediately resuming again.
     if (!m_tsicSchedulerPrimed) {
         m_tsicSchedulerPrimed = true;
         m_tsicDriver->pause();
@@ -330,11 +330,12 @@ void GpsdoModel::onTsicScheduleTick() {
     QTimer::singleShot(kTsicListenTimeoutMs, this, &GpsdoModel::onTsicListenTimeout);
 }
 
-// Vuurt kTsicListenTimeoutMs na elke resume()-poging. Als er in die tijd
-// een geldige meting is geaccepteerd, heeft onTsicTemperature() m_tsic-
-// Listening al op false gezet en pause() al aangeroepen — dan is dit een
-// no-op. Anders: geef deze poging op (bv. de quiet-window bleek toch niet
-// quiet genoeg), pauzeer, en probeer het bij de volgende tick opnieuw.
+// Fires kTsicListenTimeoutMs after each resume() attempt. If a valid
+// measurement was accepted in that time, onTsicTemperature() has already
+// set m_tsicListening to false and already called pause() — then this is
+// a no-op. Otherwise: give up on this attempt (e.g. the quiet window
+// turned out not to be quiet enough after all), pause, and try again on
+// the next tick.
 void GpsdoModel::onTsicListenTimeout() {
     if (!m_tsicListening)
         return;
@@ -343,50 +344,50 @@ void GpsdoModel::onTsicListenTimeout() {
         m_tsicDriver->pause();
 }
 
-// Bugfix (24-08-2026, gemeld door Wilfred: een uitlezing van -3,5°C, "dat is
-// absoluut onmogelijk" op kamertemperatuur). Onderzocht met bronnen erbij
-// (IST AG's officiële ZACwire-appnote, en de referentie-implementaties
-// grillbaer/python-tsic en lebuni/ZACwire-Library — zie de projectbrief voor
-// de volledige vergelijking): de bit-drempel (1,0×Tstrobe, sinds de vorige
-// bugfix), de pakket-samenstelling (hoge_byte*256+lage_byte) en de
-// TSic-506-formule ((ruw/2047)*70-10) in Tsic506Driver.cpp bleken al exact
-// overeen te komen met beide referenties — geen fout gevonden in de
-// decodering zelf.
+// Bugfix (24-08-2026, reported by Wilfred: a reading of -3.5°C, "that's
+// absolutely impossible" at room temperature). Investigated with sources
+// at hand (IST AG's official ZACwire app note, and the reference
+// implementations grillbaer/python-tsic and lebuni/ZACwire-Library — see
+// the project brief for the full comparison): the bit threshold
+// (1.0×Tstrobe, since the previous bugfix), the packet composition
+// (high_byte*256+low_byte), and the TSic-506 formula ((raw/2047)*70-10) in
+// Tsic506Driver.cpp turned out to already match both references exactly —
+// no bug found in the decoding itself.
 //
-// De échte oorzaak: de pariteitscontrole in Tsic506Driver::onByteComplete()
-// is een klassieke even-pariteitsbit, en IST AG's eigen appnote zegt daar
-// expliciet over: "intended for use ... in a noisy environment" maar vangt
-// per definitie alleen een ONEVEN aantal bitfouten in een byte — bij een
-// (zeldzame, maar bij een niet-afgeschermde eendraadsverbinding vlak naast
-// een 24V/1,7A Rb-fysicapakket beslist niet ondenkbare) storing die een EVEN
-// aantal bits omklapt, glipt een compleet verkeerde-maar-toch-pariteits-
-// geldige waarde er ongemerkt doorheen. lebuni's ZACwire-Library (een veel-
-// gebruikte Arduino-referentie voor dezelfde sensorfamilie) lost exact dit
-// probleem daarom NIET met een sterkere checksum op, maar met een
-// plausibiliteits-/uitschieterfilter op basis van maximale sprongsnelheid
-// (hun `maxChangeRate`, default 10°C/s: bij overschrijding wordt de vorige
-// geaccepteerde waarde aangehouden i.p.v. de nieuwe). Dat patroon hier
-// overgenomen: een baseplate-temperatuur bij een Rb-oscillator heeft een
-// grote thermische massa en kan onmogelijk in een fractie van een seconde
-// tientallen graden springen, dus zo'n sprong is zelf al een betrouwbaarder
-// "dit frame is corrupt"-signaal dan de pariteitsbit alleen.
+// The actual cause: the parity check in Tsic506Driver::onByteComplete()
+// is a classic even-parity bit, and IST AG's own app note explicitly says
+// about it: "intended for use ... in a noisy environment" but by
+// definition only catches an ODD number of bit errors in a byte — in a
+// (rare, but on an unshielded single-wire connection right next to a
+// 24V/1.7A Rb physics package definitely not unthinkable) disturbance that
+// flips an EVEN number of bits, a completely wrong-but-still-parity-valid
+// value slips through unnoticed. lebuni's ZACwire-Library (a widely used
+// Arduino reference for the same sensor family) therefore does NOT solve
+// exactly this problem with a stronger checksum, but with a
+// plausibility/outlier filter based on a maximum rate of change (their
+// `maxChangeRate`, default 10°C/s: if exceeded, the previous accepted
+// value is kept instead of the new one). That pattern is adopted here: a
+// baseplate temperature near an Rb oscillator has a large thermal mass
+// and cannot possibly jump tens of degrees in a fraction of a second, so
+// such a jump is itself a more reliable "this frame is corrupt" signal
+// than the parity bit alone.
 void GpsdoModel::onTsicTemperature(double celsius, quint16 /*rawValue*/) {
     const double epoch = QDateTime::currentMSecsSinceEpoch() / 1000.0;
 
     if (m_hasTsicData) {
-        // Ondergrens op dt (zie kMinTempSampleIntervalS in de .h): voorkomt
-        // dat gebundeld/vertraagd afgeleverde queued signalen (GUI-thread
-        // even bezig met QML-rendering) een kunstmatig piepklein dt geven,
-        // wat anders een volkomen normale sprong onterecht zou afkeuren.
+        // Lower bound on dt (see kMinTempSampleIntervalS in the .h):
+        // prevents bundled/delayed queued signals (GUI thread briefly busy
+        // with QML rendering) from producing an artificially tiny dt,
+        // which would otherwise wrongly reject a perfectly normal jump.
         const double dt = std::max(epoch - m_lastTempAcceptEpoch, kMinTempSampleIntervalS);
         const double rate = std::abs(celsius - m_lastTempC) / dt;
         if (rate > kMaxTempChangeRateCPerSec && m_tsicRejectStreak < kMaxTsicRejectStreak) {
             ++m_tsicRejectStreak;
             qWarning().noquote() << QStringLiteral(
-                "TSic 506F: implausibele sprong genegeerd (%1°C -> %2°C in "
-                "%3s = %4°C/s, grens %5°C/s, %6/%7 op rij) — waarschijnlijk "
-                "een ZACwire-framing-fout die de pariteitsbit niet ving. "
-                "Laatste geaccepteerde waarde blijft op het display staan.")
+                "TSic 506F: implausible jump ignored (%1°C -> %2°C in "
+                "%3s = %4°C/s, limit %5°C/s, %6/%7 in a row) — probably "
+                "a ZACwire framing error that the parity bit didn't "
+                "catch. Last accepted value stays on the display.")
                 .arg(m_lastTempC, 0, 'f', 2)
                 .arg(celsius, 0, 'f', 2)
                 .arg(dt, 0, 'f', 3)
@@ -394,13 +395,13 @@ void GpsdoModel::onTsicTemperature(double celsius, quint16 /*rawValue*/) {
                 .arg(kMaxTempChangeRateCPerSec, 0, 'f', 1)
                 .arg(m_tsicRejectStreak)
                 .arg(kMaxTsicRejectStreak);
-            return; // laatste geaccepteerde waarde/tijdstip blijven ongewijzigd
+            return; // last accepted value/timestamp stay unchanged
         }
         if (m_tsicRejectStreak >= kMaxTsicRejectStreak) {
             qWarning().noquote() << QStringLiteral(
-                "TSic 506F: %1 sprongen op rij genegeerd — baseline was "
-                "waarschijnlijk zelf corrupt, %2°C geaccepteerd als nieuwe "
-                "referentie ondanks sprongsnelheid.")
+                "TSic 506F: %1 jumps in a row ignored — baseline was "
+                "probably corrupt itself, %2°C accepted as the new "
+                "reference despite the rate of change.")
                 .arg(m_tsicRejectStreak)
                 .arg(celsius, 0, 'f', 2);
         }
@@ -410,14 +411,14 @@ void GpsdoModel::onTsicTemperature(double celsius, quint16 /*rawValue*/) {
     m_hasTsicData = true;
     m_lastTempC = celsius;
     m_lastTempAcceptEpoch = epoch;
-    qInfo().noquote() << QStringLiteral("TSic 506F: %1°C geaccepteerd.").arg(celsius, 0, 'f', 2);
+    qInfo().noquote() << QStringLiteral("TSic 506F: %1°C accepted.").arg(celsius, 0, 'f', 2);
     emit tsicChanged();
     pushTempHistoryPoint(celsius);
 
-    // Scheduler (zie onTsicScheduleTick()): deze poging is geslaagd, meteen
-    // weer pauzeren i.p.v. te wachten op de kTsicListenTimeoutMs-watchdog —
-    // hoe korter het luistervenster, hoe kleiner de kans om alsnog een
-    // FLL-/GPS-burst te raken.
+    // Scheduler (see onTsicScheduleTick()): this attempt succeeded,
+    // immediately pause again instead of waiting for the
+    // kTsicListenTimeoutMs watchdog — the shorter the listening window,
+    // the smaller the chance of still hitting an FLL/GPS burst.
     if (m_tsicListening) {
         m_tsicListening = false;
         if (m_tsicDriver)
@@ -425,9 +426,9 @@ void GpsdoModel::onTsicTemperature(double celsius, quint16 /*rawValue*/) {
     }
 }
 
-// channelName is "lamp" of "xtal" — zie de ChannelConfig::name-toewijzing
-// in main.cpp (attachAdc()-aanroeper), analoog aan hoe main_test_cli.cpp
-// dat al langer standalone deed.
+// channelName is "lamp" or "xtal" — see the ChannelConfig::name assignment
+// in main.cpp (the attachAdc() caller), analogous to how main_test_cli.cpp
+// has already done this standalone for a while.
 void GpsdoModel::onAdcVoltage(const QString &channelName, double voltage, qint16 /*rawCode*/) {
     if (channelName == QLatin1String("lamp")) {
         m_hasLampData = true;
@@ -456,25 +457,25 @@ QString GpsdoModel::lockState() const {
 
 QString GpsdoModel::lockLabel() const {
     if (!m_fllStatus.valid)
-        return QStringLiteral("GEEN DATA");
+        return QStringLiteral("NO DATA");
     switch (m_fllStatus.state.toLatin1()) {
     case 'L': return QStringLiteral("LOCKED");
     case 'U': return QStringLiteral("UNLOCKED");
     case 'H': return QStringLiteral("HOLDOVER");
     case 'D': return QStringLiteral("DISABLED");
-    default:  return QStringLiteral("ONBEKEND");
+    default:  return QStringLiteral("UNKNOWN");
     }
 }
 
 QString GpsdoModel::lockSubText() const {
     if (!m_fllStatus.valid)
-        return QStringLiteral("Wachten op verbinding met VE2ZAZ...");
+        return QStringLiteral("Waiting for connection to VE2ZAZ...");
     switch (m_fllStatus.state.toLatin1()) {
-    case 'L': return QStringLiteral("Frequentie gestabiliseerd op GPS-referentie");
-    case 'U': return QStringLiteral("Acquisitie bezig — nog geen lock");
-    case 'H': return QStringLiteral("GPS-signaal verloren — houdt laatste DAC-waarde vast");
-    case 'D': return QStringLiteral("FLL-regeling uitgeschakeld");
-    default:  return QStringLiteral("Onbekende status");
+    case 'L': return QStringLiteral("Frequency stabilized on GPS reference");
+    case 'U': return QStringLiteral("Acquisition in progress — not yet locked");
+    case 'H': return QStringLiteral("GPS signal lost — holding last DAC value");
+    case 'D': return QStringLiteral("FLL control disabled");
+    default:  return QStringLiteral("Unknown status");
     }
 }
 
@@ -487,12 +488,12 @@ QString GpsdoModel::dacHex() const {
 double GpsdoModel::computeAccuracyValue() const {
     if (!m_fllStatus.valid)
         return 0.0;
-    // freqReadout is nominaal 0x6800 (=160.000.000 pulsen/16s bij 10MHz).
-    // Verschil t.o.v. dat nulpunt, als signed 16-bit interpreteren i.v.m.
-    // wraparound rond de nominale waarde.
+    // freqReadout is nominally 0x6800 (=160,000,000 pulses/16s at 10MHz).
+    // Difference from that zero point, interpreted as signed 16-bit
+    // because of wraparound around the nominal value.
     const qint16 raw = static_cast<qint16>(static_cast<quint16>(m_fllStatus.freqReadout - 0x6800));
     const double deltaFHz = raw / 16.0;      // 1 LSB = 1/16 Hz
-    return deltaFHz / 1.0e7;                 // f_nominaal = 10 MHz
+    return deltaFHz / 1.0e7;                 // f_nominal = 10 MHz
 }
 
 QString GpsdoModel::accuracyText() const {
@@ -512,22 +513,22 @@ double GpsdoModel::computeAccuracyAvgValue() const {
     return m_avgAccSum / static_cast<double>(m_avgAccCount);
 }
 
-// Softwarematig lopend gemiddelde van dezelfde Δf/f-waarde als
-// accuracyText(), opgebouwd sinds het begin van de huidige ononderbroken
-// "L"-periode. Doel: computeAccuracyValue() is gekwantiseerd in stappen van
-// 6,25e-9 (1 LSB van de 16-bit freq.-teller over 16s) — een enkele sample
-// kan dus nooit fijner tonen dan dat, en pendelt vaak gewoon tussen 0 en
-// ±1 LSB. Door veel van die samples te middelen (klassieke oversampling,
-// zelfde principe als een gedithered ADC) verdwijnt die kwantisatiestap
-// geleidelijk uit het gemiddelde, en kan de uitlezing na lang genoeg
-// middelen (orde grootte uren) dieper dan 1e-9/1e-10 gaan — begrensd door
-// de werkelijke ruis van de Rb-bron zelf, niet meer door deze rekenkundige
-// vloer. Bewust GEEN wijziging aan de FLL-averaging-mode (M01/M02) — dat
-// zou de acquisitie/lock-strategie raken (zie FllLink), dit is puur een
-// weergave-berekening op de al binnenkomende statuslijnen.
+// Software-side running average of the same Δf/f value as accuracyText(),
+// built up since the start of the current uninterrupted "L" period.
+// Purpose: computeAccuracyValue() is quantized in steps of 6.25e-9 (1 LSB
+// of the 16-bit freq. counter over 16s) — a single sample can therefore
+// never show finer than that, and often just oscillates between 0 and
+// ±1 LSB. Averaging many of those samples (classic oversampling, same
+// principle as a dithered ADC) gradually removes that quantization step
+// from the average, and after averaging long enough (order of hours) the
+// reading can go deeper than 1e-9/1e-10 — bounded by the actual noise of
+// the Rb source itself, no longer by this arithmetic floor. Deliberately
+// NO change to the FLL's averaging mode (M01/M02) — that would affect the
+// acquisition/lock strategy (see FllLink), this is purely a display
+// calculation on the status lines already coming in.
 QString GpsdoModel::accuracyAvgText() const {
     if (m_avgAccCount == 0)
-        return QStringLiteral("wacht op ononderbroken lock");
+        return QStringLiteral("waiting for uninterrupted lock");
 
     const double avg = computeAccuracyAvgValue();
     const double windowSec = QDateTime::currentMSecsSinceEpoch() / 1000.0 - m_avgAccWindowStartEpoch;
@@ -540,7 +541,7 @@ QString GpsdoModel::accuracyAvgText() const {
     } else {
         const int hours = static_cast<int>(windowSec / 3600.0);
         const int mins = qRound(std::fmod(windowSec, 3600.0) / 60.0);
-        windowText = QStringLiteral("%1u%2m").arg(hours).arg(mins, 2, 10, QLatin1Char('0'));
+        windowText = QStringLiteral("%1h%2m").arg(hours).arg(mins, 2, 10, QLatin1Char('0'));
     }
 
     return QStringLiteral("%1 (%2x): %3%4")
@@ -582,7 +583,7 @@ QString GpsdoModel::alarmText() const {
     if (!m_fllStatus.valid)
         return QStringLiteral("—");
     if (m_fllStatus.alarmLatch == QLatin1Char('.'))
-        return QStringLiteral("Geen alarm");
+        return QStringLiteral("No alarm");
     return QString(m_fllStatus.alarmLatch);
 }
 
@@ -592,29 +593,30 @@ void GpsdoModel::pushAccHistoryPoint() {
     QVariantMap point;
     point.insert(QStringLiteral("t"), epoch);
     point.insert(QStringLiteral("v"), computeAccuracyValue());
-    // Lopend gemiddelde op dit moment (zie computeAccuracyAvgValue()) —
-    // alleen aanwezig tijdens een ononderbroken "L"-periode, want buiten
-    // lock is er geen zinnig gemiddelde. AccuracyTrendPage.qml plot deze
-    // reeks i.p.v. de rauwe/gekwantiseerde "v"-reeks hierboven.
+    // Running average at this moment (see computeAccuracyAvgValue()) —
+    // only present during an uninterrupted "L" period, since outside lock
+    // there's no meaningful average. AccuracyTrendPage.qml plots this
+    // series instead of the raw/quantized "v" series above.
     //
-    // Bugfix (24-08-2026, gemeld door Wilfred: een exact "0.00" gemiddelde
-    // "ziet er ook uit als spikes"). AccuracyTrendPage.qml's TrendChart
-    // tekent op een logaritmische Y-as (yFracLog() in TrendChart.qml) en
-    // klemt |v| daarvoor altijd op z'n minimum yMinLog (1e-11) — logisch,
-    // want log(0) bestaat niet. Voor een écht 0,0 gemiddelde (met name
-    // vroeg in een lock-periode heel gewoon: bij weinig samples is de kans
-    // groot dat de som van de gekwantiseerde instant-waarden toevallig
-    // precies op nul uitkomt) betekent dat: het punt wordt op de bodem van
-    // de grafiek getekend, wat middenin een verder vloeiend dalende reeks
-    // als een storende duik/piek oogt — hetzelfde symptoom als de eerdere
-    // holdover-spikes, alleen nu veroorzaakt door de log-schaal zelf i.p.v.
-    // door niet-gelockte data. Gefixt door zo'n exact nul gemiddelde
-    // simpelweg niet als "avg"-veld mee te geven — avgHistoryPoints() in
-    // AccuracyTrendPage.qml filtert punten zonder "avg" toch al weg (zelfde
-    // mechanisme als de vorige bugfix), dus de grafieklijn springt dan
-    // gewoon over dit punt heen i.p.v. naar de bodem te duiken. Het lopend
-    // gemiddelde zelf (m_avgAccSum/m_avgAccCount hierboven) blijft gewoon
-    // meetellen — dit raakt alleen wat er in de grafiek terechtkomt.
+    // Bugfix (24-08-2026, reported by Wilfred: an exact "0.00" average
+    // "also looks like spikes"). AccuracyTrendPage.qml's TrendChart draws
+    // on a logarithmic Y axis (yFracLog() in TrendChart.qml) and always
+    // clamps |v| to its minimum yMinLog (1e-11) for that — makes sense,
+    // since log(0) doesn't exist. For a truly 0.0 average (quite common
+    // especially early in a lock period: with few samples there's a good
+    // chance the sum of the quantized instantaneous values happens to
+    // land exactly on zero) that means: the point gets drawn at the
+    // bottom of the chart, which looks like a disruptive dip/spike in the
+    // middle of an otherwise smoothly declining series — the same
+    // symptom as the earlier holdover spikes, just now caused by the log
+    // scale itself instead of by unlocked data. Fixed by simply not
+    // including such an exact-zero average as an "avg" field at all —
+    // avgHistoryPoints() in AccuracyTrendPage.qml already filters out
+    // points without "avg" anyway (same mechanism as the previous
+    // bugfix), so the chart line then simply skips over this point
+    // instead of diving to the bottom. The running average itself
+    // (m_avgAccSum/m_avgAccCount above) keeps counting it normally — this
+    // only affects what ends up in the chart.
     if (m_avgAccCount > 0) {
         const double avg = computeAccuracyAvgValue();
         if (avg != 0.0) {
@@ -623,9 +625,9 @@ void GpsdoModel::pushAccHistoryPoint() {
     }
     m_accHistory.append(point);
 
-    // Begrens op de laatste 24 uur, met een harde backstop op het aantal
-    // punten (defensief, mocht de systeemklok bv. door een NTP-sprong raar
-    // springen).
+    // Capped at the last 24 hours, with a hard backstop on the number of
+    // points (defensive, in case the system clock jumps strangely due to
+    // e.g. an NTP step).
     const double cutoff = epoch - 24.0 * 3600.0;
     while (!m_accHistory.isEmpty() &&
            m_accHistory.constFirst().toMap().value(QStringLiteral("t")).toDouble() < cutoff) {
@@ -644,10 +646,10 @@ void GpsdoModel::pushSurveyInAccHistoryPoint(double epoch, double accuracyM) {
     point.insert(QStringLiteral("v"), accuracyM);
     m_surveyInAccHistory.append(point);
 
-    // Geen 24u-tijd-cutoff zoals accHistory (een Survey-In duurt zelf vaak
-    // al rond de 24u of langer) -- de 30s-sample-afstand hierboven houdt
-    // dit sowieso al klein (max. ~2880 punten per 24u), een harde cap is
-    // alleen een defensieve backstop.
+    // No 24h time cutoff like accHistory (a Survey-In itself often already
+    // takes around 24h or longer) -- the 30s sample spacing above already
+    // keeps this small regardless (max. ~2880 points per 24h), a hard cap
+    // is only a defensive backstop.
     while (m_surveyInAccHistory.size() > 8000)
         m_surveyInAccHistory.removeFirst();
 
@@ -677,17 +679,17 @@ QString GpsdoModel::snrAvgText() const {
 
 QString GpsdoModel::fixTypeText() const {
     if (!m_gpsFix.valid)
-        return QStringLiteral("Geen data");
+        return QStringLiteral("No data");
     if (!m_gpsFix.fixOk)
-        return QStringLiteral("Geen fix");
+        return QStringLiteral("No fix");
     switch (m_gpsFix.fixType) {
-    case 0: return QStringLiteral("Geen fix");
+    case 0: return QStringLiteral("No fix");
     case 1: return QStringLiteral("Dead-reckoning");
     case 2: return QStringLiteral("2D fix");
     case 3: return QStringLiteral("3D fix");
     case 4: return QStringLiteral("GPS + DR");
-    case 5: return QStringLiteral("Alleen tijd");
-    default: return QStringLiteral("Onbekend");
+    case 5: return QStringLiteral("Time only");
+    default: return QStringLiteral("Unknown");
     }
 }
 
@@ -699,47 +701,46 @@ QString GpsdoModel::hdopText() const {
 
 QString GpsdoModel::surveyInDurationText() const {
     if (!m_surveyIn.active && !m_surveyIn.valid && m_surveyIn.observations == 0)
-        return QStringLiteral("— (survey-in niet actief)");
+        return QStringLiteral("— (survey-in not active)");
     const quint32 s = m_surveyIn.durationSec;
     if (s < 3600)
         return QStringLiteral("%1m").arg(s / 60);
     const quint32 hours = s / 3600;
     const quint32 mins = (s % 3600) / 60;
     if (hours < 24)
-        return QStringLiteral("%1u%2m").arg(hours).arg(mins, 2, 10, QLatin1Char('0'));
-    return QStringLiteral("%1d %2u").arg(hours / 24).arg(hours % 24);
+        return QStringLiteral("%1h%2m").arg(hours).arg(mins, 2, 10, QLatin1Char('0'));
+    return QStringLiteral("%1d %2h").arg(hours / 24).arg(hours % 24);
 }
 
 QString GpsdoModel::surveyInAccuracyText() const {
     if (!m_surveyIn.active && !m_surveyIn.valid && m_surveyIn.observations == 0)
         return QStringLiteral("—");
-    // meanVarMm2 is een 3D-variantie in mm² -> stddev in mm is de
-    // vierkantswortel, gedeeld door 1000 voor meters.
+    // meanVarMm2 is a 3D variance in mm² -> stddev in mm is the square
+    // root, divided by 1000 for meters.
     const double stddevM = std::sqrt(static_cast<double>(m_surveyIn.meanVarMm2)) / 1000.0;
     return QStringLiteral("±%1 m").arg(stddevM, 0, 'f', 2);
 }
 
-// --- TSic 506F / "Base plate"-temperatuur -----------------------------
+// --- TSic 506F / "Base plate" temperature -----------------------------
 
-// Kant-en-klare weergavetekst, inclusief gradensymbool + "C" — op verzoek
-// (18-08-2026): "er moet een graden symbool en een C achter de temperatuur
-// staan". Eén decimaal, aansluitend bij de gespecificeerde sensor-
-// nauwkeurigheid (±0,1K over het 5..45°C-bereik, zie Tsic506Driver.h) —
-// meer decimalen tonen zou een precisie suggereren die de sensor niet
-// waarmaakt.
+// Ready-to-display text, including degree symbol + "C" — requested
+// (18-08-2026): "there should be a degree symbol and a C after the
+// temperature". One decimal, matching the sensor's specified accuracy
+// (±0.1K over the 5..45°C range, see Tsic506Driver.h) — more decimals
+// would suggest a precision the sensor doesn't actually deliver.
 QString GpsdoModel::tempText() const {
     if (!m_hasTsicData)
         return QStringLiteral("—");
     return QStringLiteral("%1°C").arg(m_lastTempC, 0, 'f', 1);
 }
 
-// Throttled t.o.v. de 10Hz-sample-rate van de sensor (zie Tsic506Driver.h)
-// — elke sample pushen zou de 24u-geschiedenis/8000-puntenlimiet (zelfde
-// begrenzing als pushAccHistoryPoint()) binnen enkele minuten vollopen.
-// Eén punt per ~10s is ruim voldoende voor een temperatuur-trend (die uit
-// zijn aard traag verandert) en past ruim binnen de 8000-puntenlimiet over
-// 24 uur (24*3600/10 = 8640, dus de tijd-cutoff snoeit iets eerder dan de
-// hard-limit hieronder ooit bereikt wordt).
+// Throttled relative to the sensor's 10Hz sample rate (see
+// Tsic506Driver.h) — pushing every sample would fill the 24h
+// history/8000-point limit (same cap as pushAccHistoryPoint()) within a
+// few minutes. One point per ~10s is plenty for a temperature trend
+// (which by nature changes slowly) and comfortably fits within the
+// 8000-point limit over 24 hours (24*3600/10 = 8640, so the time cutoff
+// prunes slightly before the hard limit below would ever be reached).
 void GpsdoModel::pushTempHistoryPoint(double celsius) {
     const double epoch = QDateTime::currentMSecsSinceEpoch() / 1000.0;
     if (m_lastTempHistoryPushEpoch != 0.0 && (epoch - m_lastTempHistoryPushEpoch) < 10.0)
@@ -763,7 +764,7 @@ void GpsdoModel::pushTempHistoryPoint(double celsius) {
     emit tempHistoryChanged();
 }
 
-// --- MCP3426 / lamp-/xtal-spanning -------------------------------------
+// --- MCP3426 / lamp/xtal voltage -------------------------------------
 
 QString GpsdoModel::lampVoltageText() const {
     if (!m_hasLampData)
@@ -777,16 +778,16 @@ QString GpsdoModel::xtalVoltageText() const {
     return QStringLiteral("%1 V").arg(m_xtalVoltage, 0, 'f', 2);
 }
 
-// 1 punt per uur (LPRO-101-veroudering is een trage trend over dagen/weken,
-// zie de "Lampspanning — veroudering vs. lock-zoek-jitter"-sectie in de
-// projectbrief) — bewust NIET de live/instant spanning, die staat al apart
-// in lampVoltageText()/de Overview-tegel. Geen tijd-cutoff (in tegenstelling
-// tot pushTempHistoryPoint()/pushAccHistoryPoint()): LampAgingPage.qml biedt
-// een "30d"/"Alles"-zoomoptie aan, dus een 24u-cutoff zou die zinloos maken.
-// Alleen een ruime harde punten-cap als backstop (20.000 punten bij 1/uur =
-// >2 jaar geschiedenis, ruim genoeg om nooit in de praktijk geraakt te
-// worden, maar voorkomt onbegrensde groei mocht de app maandenlang
-// doordraaien zonder herstart).
+// 1 point per hour (LPRO-101 aging is a slow trend over days/weeks, see
+// the "Lamp voltage — aging vs. lock-search jitter" section in the
+// project brief) — deliberately NOT the live/instant voltage, which
+// already has its own spot in lampVoltageText()/the Overview tile. No
+// time cutoff (unlike pushTempHistoryPoint()/pushAccHistoryPoint()):
+// LampAgingPage.qml offers a "30d"/"All" zoom option, so a 24h cutoff
+// would make that pointless. Only a generous hard point cap as a backstop
+// (20,000 points at 1/hour = >2 years of history, plenty to never be hit
+// in practice, but prevents unbounded growth should the app keep running
+// for months without a restart).
 void GpsdoModel::pushLampHistoryPoint(double voltage) {
     const double epoch = QDateTime::currentMSecsSinceEpoch() / 1000.0;
     if (m_lastLampHistoryPushEpoch != 0.0 && (epoch - m_lastLampHistoryPushEpoch) < 3600.0)
@@ -802,36 +803,37 @@ void GpsdoModel::pushLampHistoryPoint(double voltage) {
         m_lampHistory.removeFirst();
     }
 
-    // Persistentie (18-08-2026): append-only, zodat een crash/stroomuitval
-    // hooguit het allerlaatste punt kost i.p.v. de hele geschiedenis (in
-    // tegenstelling tot elke keer het complete bestand herschrijven). Leeg
-    // pad = loadLampHistory() nooit aangeroepen (bv. oude test-cli-paden) —
-    // dan gewoon alleen in-memory blijven, zoals voorheen.
+    // Persistence (18-08-2026): append-only, so a crash/power loss costs
+    // at most the very last point instead of the whole history (unlike
+    // rewriting the complete file every time). Empty path =
+    // loadLampHistory() never called (e.g. old test-cli paths) — then
+    // simply stays in-memory only, as before.
     if (!m_lampHistoryFilePath.isEmpty()) {
         QFile file(m_lampHistoryFilePath);
         if (file.open(QIODevice::Append | QIODevice::Text)) {
             QTextStream out(&file);
             out << QString::number(epoch, 'f', 3) << ',' << QString::number(voltage, 'f', 6) << '\n';
         } else {
-            qWarning().noquote() << QStringLiteral("lampHistory: kon %1 niet openen om te schrijven — punt alleen in-memory bewaard.")
+            qWarning().noquote() << QStringLiteral("lampHistory: could not open %1 for writing — point only kept in-memory.")
                                          .arg(m_lampHistoryFilePath);
         }
     }
 
-    // adcChanged() (al ge-emit door onAdcVoltage() vóór deze aanroep) dekt
-    // lampVoltageText()/xtalVoltageText() al — lampHistory heeft z'n eigen
-    // NOTIFY nodig omdat LampAgingPage.qml alleen naar adcChanged luistert
-    // via dezelfde property-groep, dus dit is bewust dezelfde emit als de
-    // rest van de ADC-properties i.p.v. een apart signaal (geen aparte
-    // lampHistoryChanged() nodig, in tegenstelling tot tempHistoryChanged()
-    // — dat volgt een ANDER Q_PROPERTY-cluster met een eigen NOTIFY).
+    // adcChanged() (already emitted by onAdcVoltage() before this call)
+    // already covers lampVoltageText()/xtalVoltageText() — lampHistory
+    // needs its own NOTIFY because LampAgingPage.qml only listens to
+    // adcChanged via the same property group, so this is deliberately the
+    // same emit as the rest of the ADC properties instead of a separate
+    // signal (no separate lampHistoryChanged() needed, unlike
+    // tempHistoryChanged() — that follows a DIFFERENT Q_PROPERTY cluster
+    // with its own NOTIFY).
 }
 
-// --- BITE-lock-detect (LPRO-101 J1-pin 6) op GPIO27 --------------------
+// --- BITE lock detect (LPRO-101 J1 pin 6) on GPIO27 --------------------
 
-// Vertaalt de rauwe boolean naar de UI-teksten die Wilfred bevestigd heeft
-// (17-08-2026): LOW (locked) -> "Atomic lock", HIGH (unlocked/opwarmen) ->
-// "Warm-up". Vervangt de fix-type-tegel op het Overview-scherm.
+// Translates the raw boolean into the UI text Wilfred confirmed
+// (17-08-2026): LOW (locked) -> "Atomic lock", HIGH (unlocked/warming up)
+// -> "Warm-up". Replaces the fix-type tile on the Overview screen.
 QString GpsdoModel::biteLockText() const {
     if (!m_hasBiteLockData)
         return QStringLiteral("—");

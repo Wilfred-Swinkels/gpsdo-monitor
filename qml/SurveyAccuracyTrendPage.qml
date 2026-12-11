@@ -1,15 +1,15 @@
 import QtQuick 2.15
 
-// SurveyAccuracyTrendPage.qml — pagina 10: trend van de Survey-In-3D-
-// nauwkeurigheid (meter) over tijd, uit gpsdoModel.surveyInAccHistory
-// ({t, v}, 1 punt/30s, zie GpsdoModel::pushSurveyInAccHistoryPoint()).
-// Lineaire auto-scaled TrendChart, net als LampAgingPage.qml — in
-// tegenstelling tot de Δf/f-trend (pagina 7) is hier geen logaritmische as
-// nodig, de waarden lopen gewoon van tientallen meters naar het doel in
-// meters. Geschiedenis wordt geleegd zodra de module een NIEUWE Survey-In
-// start (duur-teller valt terug) — zie onSurveyIn() in GpsdoModel.cpp —
-// zodat een eerdere, losstaande poging (bv. met een andere/slechtere
-// antenne) niet als misleidende sprong in de grafiek blijft staan.
+// SurveyAccuracyTrendPage.qml — page 10: trend of the Survey-In 3D
+// accuracy (meters) over time, from gpsdoModel.surveyInAccHistory
+// ({t, v}, 1 point/30s, see GpsdoModel::pushSurveyInAccHistoryPoint()).
+// Linear auto-scaled TrendChart, just like LampAgingPage.qml — unlike
+// the Δf/f trend (page 7), no logarithmic axis is needed here, the
+// values simply range from tens of meters down to the target in meters.
+// History is cleared as soon as the module starts a NEW Survey-In
+// (duration counter resets) — see onSurveyIn() in GpsdoModel.cpp — so
+// that an earlier, unrelated attempt (e.g. with a different/worse
+// antenna) doesn't remain as a misleading jump in the chart.
 
 Item {
     id: page
@@ -80,7 +80,7 @@ Item {
                 uiScale: page.uiScale
                 colIce: page.colIce
                 colGold: page.colGold
-                text: "Survey-In nauwkeurigheid — trend"
+                text: "Survey-In accuracy — trend"
             }
 
             Row {
@@ -95,7 +95,7 @@ Item {
                     valuePixelSize: 16
                     uiScale: page.uiScale; colTile: page.colTile; colBorder: page.colBorder
                     colInkDim: page.colInkDim; colIce: page.colIce
-                    label: "NU"; value: page.fmtM(page.latestValue())
+                    label: "NOW"; value: page.fmtM(page.latestValue())
                 }
                 DataTile {
                     width: (readoutRow.width - 2 * readoutRow.spacing) / 3
@@ -103,7 +103,7 @@ Item {
                     valuePixelSize: 16
                     uiScale: page.uiScale; colTile: page.colTile; colBorder: page.colBorder
                     colInkDim: page.colInkDim; colIce: page.colIce
-                    label: "GEM. IN VENSTER"; value: page.fmtM(page.avgInWindow(page.windowHours * 3600))
+                    label: "AVG IN WINDOW"; value: page.fmtM(page.avgInWindow(page.windowHours * 3600))
                 }
                 DataTile {
                     width: (readoutRow.width - 2 * readoutRow.spacing) / 3
@@ -111,7 +111,7 @@ Item {
                     valuePixelSize: 14
                     uiScale: page.uiScale; colTile: page.colTile; colBorder: page.colBorder
                     colInkDim: page.colInkDim; colIce: page.colIce
-                    label: "BEREIK"; value: page.rangeText(page.windowHours * 3600)
+                    label: "RANGE"; value: page.rangeText(page.windowHours * 3600)
                 }
             }
 
@@ -123,10 +123,10 @@ Item {
                 colIce: page.colIce
                 colInkDim: page.colInkDim
                 options: [
-                    { label: "1u", value: 1 },
-                    { label: "6u", value: 6 },
-                    { label: "24u", value: 24 },
-                    { label: "Alles", value: 0 }
+                    { label: "1h", value: 1 },
+                    { label: "6h", value: 6 },
+                    { label: "24h", value: 24 },
+                    { label: "All", value: 0 }
                 ]
                 selectedValue: page.windowHours
                 onSelected: (v) => page.windowHours = v
@@ -144,9 +144,9 @@ Item {
                 fillColor: page.colIce
                 gridColor: "#3a3f52"
                 labelColor: page.colInkDim
-                // 2 decimalen i.p.v. 1: de nauwkeurigheid hangt vaak dicht
-                // bij elkaar (bv. 1,12-1,13m), met 1 decimaal zou elke
-                // rasterlijn hetzelfde afgeronde label tonen.
+                // 2 decimals instead of 1: the accuracy values are often
+                // close together (e.g. 1.12-1.13m), with 1 decimal every
+                // grid line would show the same rounded label.
                 valueFormatter: function (v) { return v.toFixed(2) }
                 timeFormatter: function (t) {
                     var d = new Date(t * 1000)
@@ -158,7 +158,7 @@ Item {
                 id: caption
                 width: parent.width
                 wrapMode: Text.WordWrap
-                text: "3D-nauwkeurigheid (stddev) uit UBX-NAV-SVIN tijdens de lopende Survey-In, 1 punt/30s. Begint opnieuw bij elke verse Survey-In-start (bv. na --reset-survey-in of een antennewissel)."
+                text: "3D accuracy (stddev) from UBX-NAV-SVIN during the ongoing Survey-In, 1 point/30s. Restarts on every fresh Survey-In start (e.g. after --reset-survey-in or an antenna swap)."
                 color: page.colInkDim
                 font.pixelSize: 10 * page.uiScale
                 font.italic: true

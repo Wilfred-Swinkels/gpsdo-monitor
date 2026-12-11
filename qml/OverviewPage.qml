@@ -1,32 +1,32 @@
 import QtQuick 2.15
 
-// OverviewPage.qml — de eerste echte pagina: lock-hero, accuracy-strip,
-// lamp-veroudering-strip en een grid met de kerncijfers.
+// OverviewPage.qml — the first real page: lock hero, accuracy strip,
+// lamp-aging strip, and a grid with the core figures.
 //
-// Layout met expliciete x/y/width/height i.p.v. Column/GridLayout (zie
-// main.qml voor de motivatie: geen impliciete-hoogte-circulariteit).
+// Layout with explicit x/y/width/height instead of Column/GridLayout (see
+// main.qml for the rationale: no implicit-height circularity).
 //
-// De eerste 6 grid-tegels volgen bewust exact de eerder afgesproken
-// indeling uit de HTML-mockup/projectbrief (screen 1 "Overview"):
-// lampspanning, xtal-spanning, sats gebruikt, SNR sats, RB LOCK
-// (BITE-lock-detect, verving oorspronkelijk fix-type — besloten
-// 17-08-2026), DAC-waarde. Plus (18-08-2026) een 7e, volle-breedte tegel
-// "Base plate" (TSic 506F-temperatuur) in een 4e rij.
+// The first 6 grid tiles deliberately follow exactly the layout agreed
+// earlier in the HTML mockup/project brief (screen 1 "Overview"): lamp
+// voltage, xtal voltage, sats used, SNR sats, RB LOCK (BITE lock detect,
+// which replaced the original fix-type tile — decided 2026-08-17), DAC
+// value. Plus (2026-08-18) a 7th, full-width tile "Base plate" (TSic 506F
+// temperature) in a 4th row.
 //
-// `uiScale` komt van main.qml (werkelijke schermbreedte / 720) — alle
-// afmetingen hieronder zijn hiermee vermenigvuldigd zodat de pagina er ook
-// verhoudingsgewijs goed uitziet als het scherm niet exact 720x720 blijkt
-// te zijn. Zie main.qml voor de volledige uitleg.
+// `uiScale` comes from main.qml (actual screen width / 720) — all
+// dimensions below are multiplied by it so the page still looks
+// proportionally right if the screen turns out not to be exactly
+// 720x720. See main.qml for the full explanation.
 //
-// Kleuren worden van main.qml doorgegeven i.p.v. hier hardcoded, zodat er
-// straks maar één plek is om het palet aan te passen.
+// Colors are passed in from main.qml instead of being hardcoded here, so
+// there's only one place to adjust the palette later.
 
 Item {
     id: page
 
     property real uiScale: 1.0
 
-    // Kleuren, doorgegeven vanuit main.qml.
+    // Colors, passed in from main.qml.
     property color colBg: "#000000"
     property color colTile: "#1b1e29"
     property color colTile2: "#242838"
@@ -35,15 +35,16 @@ Item {
     property color colInkDim: "#7d8296"
     property color colGold: "#f3714f"
     property color colIce: "#80c8ec"
-    // Functie state("L"/"U"/"H"/"D"/...) -> kleur, doorgegeven vanuit main.qml.
+    // Function state("L"/"U"/"H"/"D"/...) -> color, passed in from main.qml.
     property var stateColorFn: function (state) { return colInkDim }
 
-    // Diepe, bijna-zwarte tint per staat voor de ::after-fade onderin de
-    // lock-hero (".lock-hero::after"/"--hero-fade-rgb" in de HTML-mockup) —
-    // NIET dezelfde kleur als stateColorFn (die is de volle, felle tint voor
-    // de achtergrondvulling); dit is bewust extra donker gemaakt zodat de
-    // witte shine-sweep er goed op afsteekt. Alleen hier nodig, dus lokaal
-    // i.p.v. ook nog een prop erbij op main.qml.
+    // Deep, near-black tint per state for the ::after fade at the bottom of
+    // the lock hero (".lock-hero::after"/"--hero-fade-rgb" in the HTML
+    // mockup) — NOT the same color as stateColorFn (that is the full,
+    // bright tint used for the background fill); this one is deliberately
+    // made extra dark so the white shine sweep stands out well against it.
+    // Only needed here, so kept local instead of adding yet another prop
+    // on main.qml.
     function stateFadeColor(state) {
         switch (state) {
         case "L": return Qt.rgba(1 / 255, 10 / 255, 7 / 255, 1)
@@ -58,9 +59,9 @@ Item {
         anchors.fill: parent
         color: "transparent"
 
-        // --- Lock hero — alleen state, geen DAC-waarde meer hier -----------
-        // DAC-waarde staat (zoals afgesproken) in de 6-tegel-grid hieronder,
-        // niet ook nog los in de hero — dat was dubbelop.
+        // --- Lock hero — state only, no DAC value here anymore -----------
+        // The DAC value lives (as agreed) in the 6-tile grid below, not
+        // also separately in the hero — that was duplicated.
         Rectangle {
             id: lockHero
             anchors.top: parent.top
@@ -69,19 +70,20 @@ Item {
             anchors.margins: 10 * page.uiScale
             height: 118 * page.uiScale
             radius: 8 * page.uiScale
-            // Volle, felle staatskleur als achtergrondvulling — dit IS de
-            // "groen gevuld vlak" uit de mockup (".lock-hero{background:
-            // var(--blue)}"), geen rand — de eerdere versie had dit per
-            // ongeluk omgedraaid (donkere tegel + gekleurde rand, die rand
-            // heb ik zelf verzonnen, staat niet in de mockup).
+            // Full, bright state color as background fill — this IS the
+            // "solid green area" from the mockup (".lock-hero{background:
+            // var(--blue)}"), no border — the earlier version had this
+            // accidentally reversed (dark tile + colored border; that
+            // border was something I made up myself, it's not in the
+            // mockup).
             color: page.stateColorFn(gpsdoModel.lockState)
             clip: true
 
-            // --- "Star Trek" helderheids-fade + shine-sweep (".lock-hero::after"
-            // en ".shine" uit de HTML-mockup) — decoratief, onder de tekst.
-            // De fade is een donkere tint van de staatskleur, van ondoorzichtig
-            // onderin naar transparant op de bovenste helft — geeft de vulling
-            // diepte i.p.v. een vlak blok.
+            // --- "Star Trek" brightness fade + shine sweep (".lock-hero::after"
+            // and ".shine" from the HTML mockup) — decorative, underneath the
+            // text. The fade is a dark tint of the state color, going from
+            // opaque at the bottom to transparent on the upper half — gives
+            // the fill depth instead of a flat block.
             Rectangle {
                 id: heroFade
                 anchors.fill: parent
@@ -132,8 +134,8 @@ Item {
                 spacing: 16 * page.uiScale
 
                 Text {
-                    // Groot glyph-teken (".glyph" — hetzelfde staatsteken als op
-                    // de statustegels op de FLL-state-pagina).
+                    // Large glyph character (".glyph" — the same state
+                    // glyph as on the status tiles on the FLL-state page).
                     text: gpsdoModel.lockState
                     color: "#ffffff"
                     font.pixelSize: 58 * page.uiScale
@@ -168,7 +170,7 @@ Item {
             }
         }
 
-        // --- Accuracy-strip (Δf/f) — dubbele hoogte, grotere tekst ----------
+        // --- Accuracy strip (Δf/f) — double height, larger text ----------
         Rectangle {
             id: accStrip1
             anchors.top: lockHero.bottom
@@ -180,14 +182,15 @@ Item {
             radius: 6 * page.uiScale
             color: page.colTile2
 
-            // Op verzoek: het "Δf/f"-labeltje is weg (de waarde hieronder
-            // spreekt voor zich) en de instant Δf/f-waarde (was hier eerst,
-            // colGold/28px) is vervangen door het langzaam verfijnende
-            // gemiddelde. "gem:" is hernoemd naar "avg:" en staat nu als los
-            // labeltje helemaal links in de tegel; de waarde zelf (uit
-            // GpsdoModel::accuracyAvgText(), die de "gem./avg"-prefix niet
-            // meer zelf bevat) staat hor./vert. gecentreerd in de tegel.
-            // Software-only, raakt de FLL-mode niet aan.
+            // By request: the "Δf/f" label is gone (the value below speaks
+            // for itself) and the instantaneous Δf/f value (which used to
+            // be here, colGold/28px) has been replaced by the slowly
+            // refining average. "gem:" was renamed to "avg:" and is now a
+            // separate label all the way on the left of the tile; the
+            // value itself (from GpsdoModel::accuracyAvgText(), which no
+            // longer includes the "gem./avg" prefix itself) sits
+            // horizontally/vertically centered in the tile. Software-only,
+            // does not touch the FLL mode.
             Text {
                 id: accAvgLabel
                 anchors.left: parent.left
@@ -208,22 +211,22 @@ Item {
             }
         }
 
-        // --- Grid: lampspanning, xtal-spanning, sats gebruikt, SNR sats, ---
-        //     fix-type, DAC-waarde (vaste volgorde, zie boven) + een 7e,
-        //     volle-breedte tegel "Base plate" (TSic 506F-temperatuur, op
-        //     verzoek 18-08-2026) onderaan. 4 rijen i.p.v. 3 om hiervoor
-        //     ruimte te maken — elke tegel wordt daardoor iets lager, maar
-        //     StatTile blijft leesbaar dankzij de label/waarde-keten (zie
+        // --- Grid: lamp voltage, xtal voltage, sats used, SNR sats, ---
+        //     fix type, DAC value (fixed order, see above) + a 7th,
+        //     full-width tile "Base plate" (TSic 506F temperature, added
+        //     2026-08-18) at the bottom. 4 rows instead of 3 to make room
+        //     for this — each tile therefore gets slightly shorter, but
+        //     StatTile stays legible thanks to the label/value stack (see
         //     StatTile.qml).
         //
-        // Bugfix (24-08-2026, op verzoek van Wilfred): de lampspanning-
-        // veroudering-strip die hier stond is verwijderd (was toch nog
-        // altijd de "—"-placeholder, sparkline/trendcijfer waren nooit
-        // gebouwd — zie "Volgende stap"). Grid hangt nu rechtstreeks onder
-        // accStrip1 i.p.v. onder de verwijderde strip; tileHeight hierboven
-        // is een berekening (`(height - 3*tileSpacing) / 4`), dus de 7
-        // resterende tegels worden vanzelf evenredig hoger — geen vaste
-        // waarden om aan te passen.
+        // Bugfix (2026-08-24, at Wilfred's request): the lamp-voltage
+        // aging strip that used to be here has been removed (it was still
+        // always showing the "—" placeholder — the sparkline/trend figure
+        // were never built, see "Next step"). The grid now sits directly
+        // below accStrip1 instead of below the removed strip; tileHeight
+        // above is a calculation (`(height - 3*tileSpacing) / 4`), so the
+        // 7 remaining tiles automatically become proportionally taller —
+        // no fixed values to adjust.
         Item {
             id: grid
             anchors.top: accStrip1.bottom
@@ -273,7 +276,7 @@ Item {
                 colBorder: page.colBorder
                 colInkDim: page.colInkDim
                 colInk: page.colInk
-                label: "SATS GEBRUIKT"
+                label: "SATS USED"
                 value: gpsdoModel.hasGpsData ? gpsdoModel.satsUsed : "—"
             }
             StatTile {
@@ -289,12 +292,12 @@ Item {
                 label: "SNR SATS"
                 value: gpsdoModel.snrAvgText
             }
-            // Besloten 17-08-2026, bekabeld/gekoppeld 18-08-2026: vervangt
-            // de vorige fix-type-tegel door het BITE-lock-detect-signaal
-            // van de LPRO-101 (J1-pin 6, via GPIO27) — fix-type zelf blijft
-            // gewoon op de GPS-fix-pagina (4) staan, alleen deze
-            // Overview-tegel is veranderd. Waarde komt al vertaald terug
-            // uit GpsdoModel::biteLockText() ("Atomic lock"/"Warm-up").
+            // Decided 2026-08-17, wired up 2026-08-18: replaces the
+            // previous fix-type tile with the BITE lock-detect signal from
+            // the LPRO-101 (J1 pin 6, via GPIO27) — fix type itself stays
+            // on the GPS-fix page (4) as before, only this Overview tile
+            // changed. The value already comes back translated from
+            // GpsdoModel::biteLockText() ("Atomic lock"/"Warm-up").
             StatTile {
                 x: 0
                 y: 2 * (grid.tileHeight + grid.tileSpacing)
@@ -322,12 +325,12 @@ Item {
                 value: gpsdoModel.dacHex
             }
 
-            // --- "Base plate"-temperatuur (TSic 506F, GPIO17) ------------------
-            // Volle breedte, eigen rij onderaan het grid — titel expliciet in
-            // het Engels ("Base plate", geen "Bodemplaat"), waarde inclusief
-            // gradensymbool + "C", exact zoals afgesproken 18-08-2026.
-            // gpsdoModel.tempText() bevat al de "°C"-opmaak (zie
-            // GpsdoModel::tempText()), dus hier alleen doorgeven.
+            // --- "Base plate" temperature (TSic 506F, GPIO17) ------------------
+            // Full width, own row at the bottom of the grid — title
+            // explicitly in English ("Base plate"), value including the
+            // degree symbol + "C", exactly as agreed 2026-08-18.
+            // gpsdoModel.tempText() already contains the "°C" formatting
+            // (see GpsdoModel::tempText()), so just pass it through here.
             StatTile {
                 x: 0
                 y: 3 * (grid.tileHeight + grid.tileSpacing)

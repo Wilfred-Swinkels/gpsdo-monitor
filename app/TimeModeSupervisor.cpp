@@ -26,39 +26,39 @@ void TimeModeSupervisor::begin(quint32 minDurationSeconds, quint32 varLimitMm2, 
     m_varLimitMm2 = varLimitMm2;
     m_moveThresholdMeters = moveThresholdMeters;
 
-    // Regelt zelf al het Disabled- ("start Survey-In") en Survey-In-lopend-
-    // geval ("laat met rust") — de bestaande, veilige idempotente logica.
-    // Wij haken via timeModeReported() hierboven apart in op het Fixed-geval
-    // om te verifiëren.
+    // Already handles the Disabled ("start Survey-In") and Survey-In-
+    // running ("leave it alone") cases itself — the existing, safe
+    // idempotent logic. We hook into the Fixed case separately via
+    // timeModeReported() above to verify.
     if (!m_gpsLink->requestAutoSurveyIn(minDurationSeconds, varLimitMm2)) {
-        QTextStream(stderr) << "TimeModeSupervisor: kon Time Mode-status niet opvragen "
-                                "(GPS Time Mode doet niets deze run).\n";
+        QTextStream(stderr) << "TimeModeSupervisor: could not query Time Mode status "
+                                "(GPS Time Mode does nothing this run).\n";
     }
 }
 
 void TimeModeSupervisor::onTimeModeReported(quint8 timeMode) {
-    if (timeMode != 2) // alleen Fixed Mode is interessant hier
+    if (timeMode != 2) // only Fixed Mode is interesting here
         return;
     if (m_state != State::Idle)
-        return; // verificatie loopt al (of net klaar) -- niet dubbel starten
+        return; // verification already running (or just finished) -- don't start twice
 
     qint32 xcm = 0, ycm = 0, zcm = 0;
     quint32 varMm2 = 0;
     if (!loadPersistedPosition(xcm, ycm, zcm, varMm2)) {
-        // Allereerste keer dat deze feature draait terwijl de module al
-        // Fixed staat (bv. een eerdere sessie van vóór TimeModeSupervisor
-        // bestond) -- niets om tegen te vergelijken. Wacht op de
-        // eerstvolgende NAV-SOL met een geldige ECEF-positie (dat IS de
-        // huidige, al gefixeerde referentie) en sla die simpelweg op als
-        // startpunt voor toekomstige runs.
-        QTextStream(stderr) << "TimeModeSupervisor: module staat al Fixed maar er is nog geen "
-                                "opgeslagen referentiepositie -- huidige positie wordt als "
-                                "uitgangspunt vastgelegd (geen verificatie deze run).\n";
+        // Very first time this feature runs while the module is already
+        // Fixed (e.g. an earlier session from before TimeModeSupervisor
+        // existed) -- nothing to compare against. Wait for the next
+        // NAV-SOL with a valid ECEF position (that IS the current,
+        // already-fixed reference) and simply save it as the starting
+        // point for future runs.
+        QTextStream(stderr) << "TimeModeSupervisor: module is already Fixed but there is no saved "
+                                "reference position yet -- current position is being recorded as "
+                                "the baseline (no verification this run).\n";
         return;
     }
 
-    QTextStream(stderr) << "TimeModeSupervisor: module staat Fixed -- verifieer positie t.o.v. "
-                            "opgeslagen referentie (kort terug naar normale 3D-fix)...\n";
+    QTextStream(stderr) << "TimeModeSupervisor: module is Fixed -- verifying position against the "
+                            "saved reference (briefly going back to a normal 3D fix)...\n";
     m_verifyAgainstXcm = xcm;
     m_verifyAgainstYcm = ycm;
     m_verifyAgainstZcm = zcm;
@@ -76,16 +76,16 @@ void TimeModeSupervisor::onFixUpdated(const GpsFix &fix) {
         return;
 
     if (m_state == State::Idle) {
-        // Bootstrap-pad (zie onTimeModeReported): geen opgeslagen positie
-        // bekend. Zolang er nog geen state-bestand bevestigd is, leggen we
-        // de eerstvolgende binnenkomende Fixed-positie vast als referentie.
-        // m_persistedFileConfirmed voorkomt dat dit elke seconde (1Hz fix-
-        // rate) opnieuw een bestandslezing triggert zodra dat eenmaal is
-        // vastgesteld.
+        // Bootstrap path (see onTimeModeReported): no saved position
+        // known. As long as no state file has been confirmed yet, we
+        // record the next incoming Fixed position as the reference.
+        // m_persistedFileConfirmed prevents this from triggering a file
+        // read again every second (1Hz fix rate) once that's been
+        // established.
         if (m_persistedFileConfirmed)
             return;
         if (!fix.fixOk)
-            return; // zonder fix is de ECEF-positie onzin (0/0/0) -- niet opslaan
+            return; // without a fix the ECEF position is garbage (0/0/0) -- don't save it
         qint32 existingX = 0, existingY = 0, existingZ = 0;
         quint32 existingVar = 0;
         if (loadPersistedPosition(existingX, existingY, existingZ, existingVar)) {
@@ -100,7 +100,7 @@ void TimeModeSupervisor::onFixUpdated(const GpsFix &fix) {
     if (m_state != State::CollectingVerificationSamples)
         return;
     if (!fix.fixOk)
-        return; // nog geen bruikbare fix na disableTimeMode(), overslaan
+        return; // no usable fix yet after disableTimeMode(), skip
 
     m_sampleSumXcm += fix.ecefXcm;
     m_sampleSumYcm += fix.ecefYcm;
@@ -124,11 +124,11 @@ void TimeModeSupervisor::finishVerification() {
     m_state = State::Idle;
 
     if (m_sampleCount < kMinVerifySamples) {
-        QTextStream(stderr) << "TimeModeSupervisor: te weinig verse posities ontvangen ("
+        QTextStream(stderr) << "TimeModeSupervisor: too few fresh positions received ("
                              << m_sampleCount << "/" << kMinVerifySamples
-                             << " nodig binnen " << (kVerifyTimeoutMs / 1000)
-                             << "s) -- val veilig terug op de opgeslagen positie zonder te "
-                                "beoordelen of er verplaatst is.\n";
+                             << " needed within " << (kVerifyTimeoutMs / 1000)
+                             << "s) -- falling back safely to the saved position without "
+                                "judging whether it has moved.\n";
         m_gpsLink->setFixedPosition(m_verifyAgainstXcm, m_verifyAgainstYcm, m_verifyAgainstZcm,
                                      m_verifyAgainstVarMm2);
         return;
@@ -143,49 +143,48 @@ void TimeModeSupervisor::finishVerification() {
     const double dzM = (avgZcm - m_verifyAgainstZcm) / 100.0;
     const double distanceM = std::sqrt(dxM * dxM + dyM * dyM + dzM * dzM);
 
-    QTextStream(stderr) << "TimeModeSupervisor: " << m_sampleCount << " verse posities gemiddeld, "
-                         << "afstand t.o.v. opgeslagen referentie: " << distanceM << " m "
-                         << "(drempel " << m_moveThresholdMeters << " m).\n";
+    QTextStream(stderr) << "TimeModeSupervisor: averaged " << m_sampleCount << " fresh positions, "
+                         << "distance from the saved reference: " << distanceM << " m "
+                         << "(threshold " << m_moveThresholdMeters << " m).\n";
 
     if (distanceM < m_moveThresholdMeters) {
-        QTextStream(stderr) << "TimeModeSupervisor: geen (relevante) verplaatsing -- "
-                                "Fixed Mode hersteld met de bekende, nauwkeurige positie.\n";
+        QTextStream(stderr) << "TimeModeSupervisor: no (relevant) movement -- "
+                                "Fixed Mode restored with the known, accurate position.\n";
         m_gpsLink->setFixedPosition(m_verifyAgainstXcm, m_verifyAgainstYcm, m_verifyAgainstZcm,
                                      m_verifyAgainstVarMm2);
     } else {
-        QTextStream(stderr) << "TimeModeSupervisor: antenne lijkt verplaatst -- start een "
-                                "verse Survey-In (min " << m_minDurationSeconds << "s).\n";
+        QTextStream(stderr) << "TimeModeSupervisor: antenna appears to have moved -- starting a "
+                                "fresh Survey-In (min " << m_minDurationSeconds << "s).\n";
         m_gpsLink->startSurveyIn(m_minDurationSeconds, m_varLimitMm2);
-        // Resultaat wordt via onSurveyInUpdated() opgeslagen zodra de nieuwe
-        // Survey-In voltooit (valid && !active).
+        // Result is saved via onSurveyInUpdated() once the new Survey-In
+        // completes (valid && !active).
     }
 }
 
 void TimeModeSupervisor::onAckReceived(quint8 msgClass, quint8 msgId, bool acked) {
-    if (msgClass != 0x06 || msgId != 0x71) // alleen CFG-TMODE3 is relevant hier
+    if (msgClass != 0x06 || msgId != 0x71) // only CFG-TMODE3 is relevant here
         return;
     if (acked)
-        return; // geaccepteerd -- niets bijzonders nodig, normale flow loopt door
+        return; // accepted -- nothing special needed, normal flow continues
     if (m_triedDirectSetFallback)
-        return; // al één keer geprobeerd deze sessie -- niet blijven herhalen
+        return; // already tried once this session -- don't keep repeating
 
-    // De module wijst zelfs de lege CFG-TMODE-POLL af. Sommige (vooral
-    // goedkopere) modules/firmware-builds implementeren de poll-variant
-    // van een bericht niet correct, terwijl een echt Set-commando (met
-    // inhoud) wél gewoon werkt -- dus als test één keer rechtstreeks
-    // proberen, in plaats van het er meteen bij te laten zitten. Veilig
-    // om te proberen: er is nooit een geldige Survey-In/Fixed Mode geweest
-    // op deze module, dus er is niets te verstoren.
+    // The module even rejects the empty CFG-TMODE POLL. Some (especially
+    // cheaper) modules/firmware builds don't correctly implement the poll
+    // variant of a message, while a real Set command (with content) does
+    // work fine -- so try it directly once as a test, instead of just
+    // leaving it at that. Safe to try: there was never a valid
+    // Survey-In/Fixed Mode on this module, so there's nothing to disrupt.
     m_triedDirectSetFallback = true;
-    QTextStream(stderr) << "TimeModeSupervisor: module wees de CFG-TMODE3-statusvraag (poll) af (NAK) "
-                            "-- probeer als test één keer een rechtstreeks Survey-In-commando (met "
-                            "inhoud, geen poll)...\n";
+    QTextStream(stderr) << "TimeModeSupervisor: module rejected the CFG-TMODE3 status request (poll) "
+                            "(NAK) -- trying a direct Survey-In command once as a test (with content, "
+                            "not a poll)...\n";
     m_gpsLink->startSurveyIn(m_minDurationSeconds, m_varLimitMm2);
 }
 
 void TimeModeSupervisor::onSurveyInUpdated(const SurveyInStatus &status) {
     if (!status.valid || status.active)
-        return; // alleen een daadwerkelijk VOLTOOIDE Survey-In is een nieuwe referentie
+        return; // only an actually COMPLETED Survey-In is a new reference
     savePersistedPosition(status.meanXcm, status.meanYcm, status.meanZcm, status.meanVarMm2);
 }
 
@@ -216,7 +215,7 @@ bool TimeModeSupervisor::loadPersistedPosition(qint32 &xcm, qint32 &ycm, qint32 
 void TimeModeSupervisor::savePersistedPosition(qint32 xcm, qint32 ycm, qint32 zcm, quint32 varMm2) {
     if (m_lastWrittenKnown && xcm == m_lastWrittenXcm && ycm == m_lastWrittenYcm
         && zcm == m_lastWrittenZcm && varMm2 == m_lastWrittenVarMm2)
-        return; // ongewijzigd -- geen nodeloze SD-kaart-schrijfactie
+        return; // unchanged -- no needless SD card write
 
     QJsonObject obj;
     obj[QStringLiteral("ecefXcm")] = xcm;
@@ -226,7 +225,7 @@ void TimeModeSupervisor::savePersistedPosition(qint32 xcm, qint32 ycm, qint32 zc
 
     QFile file(stateFilePath());
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        QTextStream(stderr) << "TimeModeSupervisor: kon referentiepositie niet opslaan naar "
+        QTextStream(stderr) << "TimeModeSupervisor: could not save reference position to "
                              << file.fileName() << "\n";
         return;
     }

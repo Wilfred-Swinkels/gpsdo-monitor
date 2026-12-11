@@ -1,33 +1,32 @@
 import QtQuick 2.15
 
-// ChronoAnalogPage.qml — pagina 5: analoge klok (Canvas i.p.v. SVG, zelfde
-// tekentechniek als de HTML-mockup: 60 tick-marks, uur/minuut/seconde-
-// wijzers, gouden hub), UTC/LOKAAL-knoppen aan weerszijden (i.p.v. een
-// samen-gegroepeerde schakelaar in het midden — de knop zelf laat al zien
-// welke weergave actief is, dus geen aparte "Weergave: ..."-tekst meer
-// nodig), en een decoratieve "stardate"-regel rechts uitgelijnd.
+// ChronoAnalogPage.qml — page 5: analog clock (Canvas instead of SVG, same
+// drawing technique as the HTML mockup: 60 tick marks, hour/minute/second
+// hands, golden hub), UTC/LOCAL buttons on either side (instead of a
+// combined toggle in the middle — the button itself already shows which
+// view is active, so there's no need for a separate "View: ..." text
+// anymore), and a decorative "stardate" line right-aligned.
 //
-// BUGFIX (Wilfred, 2026-08-16): zelfde bug als in ChronoDigitalPage.qml —
-// displayDate() gaf in "UTC"-stand gewoon de rauwe new Date() terug, en die
-// wordt verderop met LOKALE getters (getHours() e.d.) uitgelezen om de
-// wijzers te tekenen, dus de "UTC"-knop toonde in werkelijkheid de lokale
-// tijd. In de andere stand (was hardcoded "CEST") werd er bovenop die
-// (al lokale) tijd nóg eens 2 uur bijgeteld — dubbel verschoven, en fout
-// buiten de zomertijd. Fix: voor "UTC" wordt de Date-waarde met de eigen
-// tijdzone-offset verschoven zodat de bestaande lokale getters toch de
-// juiste UTC-tijd teruggeven; de andere knop ("LOKAAL", was "CEST") geeft nu
-// gewoon de rauwe systeemtijd terug, zonder handmatige offset — de
-// tijdzone-instelling van de Pi zelf regelt CET/CEST-omschakeling al.
+// BUGFIX (Wilfred, 2026-08-16): same bug as in ChronoDigitalPage.qml —
+// displayDate() simply returned the raw new Date() in "UTC" mode, and
+// further down that is read out with LOCAL getters (getHours() etc.) to
+// draw the hands, so the "UTC" button actually showed local time. In the
+// other mode (was hardcoded "CEST") 2 hours were additionally added on top
+// of that (already local) time — doubly shifted, and wrong outside
+// daylight saving time. Fix: for "UTC" the Date value is shifted by its own
+// timezone offset so the existing local getters still return the correct
+// UTC time; the other button ("LOCAL", was "CEST") now simply returns the
+// raw system time, without a manual offset — the Pi's own timezone setting
+// already handles the CET/CEST switch.
 //
-// Sterrenbeelden-achtergrond: dezelfde echte sterrencatalogus + Alt/Az-
-// berekening als SkyplotPage.qml (zelfde tijd, zelfde GPS-positie), ACHTER
-// de wijzerplaat-tick-marks/wijzers getekend — dus letterlijk de
-// sterrenhemel boven de opstelplek op dit moment, niet een verzonnen
-// patroon. Helderheid van lijnen/sterren op verzoek gelijkgetrokken met de
-// skyplot-pagina (zelfde rgba-waarden). Bewust géén losse Theme/singleton-
-// hergebruik (project vermijdt QML-singletons, zie projectbrief) — de
-// astronomie-functies zijn hier gedupliceerd, net als bij de andere
-// self-contained pagina's.
+// Constellation background: the same real star catalog + Alt/Az
+// calculation as SkyplotPage.qml (same time, same GPS position), drawn
+// BEHIND the dial's tick marks/hands — so literally the night sky above
+// the installation site at this moment, not a made-up pattern. Brightness
+// of lines/stars matched to the skyplot page on request (same rgba
+// values). Deliberately no separate Theme/singleton reuse (the project
+// avoids QML singletons, see the project brief) — the astronomy functions
+// are duplicated here, just like on the other self-contained pages.
 
 Item {
     id: page
@@ -41,7 +40,7 @@ Item {
     property color colGold: "#f3714f"
     property color colIce: "#80c8ec"
 
-    property string tzMode: "LOKAAL"
+    property string tzMode: "LOCAL"
     property date now: new Date()
 
     Timer {
@@ -51,18 +50,18 @@ Item {
         onTriggered: page.now = new Date()
     }
 
-    // Let op: gebruikt bewust een verse new Date() i.p.v. het eens-per-
-    // seconde bijgewerkte page.now — de secondewijzer heeft milliseconde-
-    // precisie nodig om vloeiend te kunnen glijden i.p.v. elke seconde te
-    // springen (zie de Canvas-Timer verderop, die nu veel vaker herschildert).
+    // Note: deliberately uses a fresh new Date() instead of the once-per-
+    // second updated page.now — the second hand needs millisecond precision
+    // to glide smoothly instead of jumping every second (see the Canvas
+    // Timer further down, which now repaints much more frequently).
     function displayDate() {
         var raw = new Date()
         if (page.tzMode === "UTC") {
-            // Verderop (onPaint) wordt d uitgelezen met de LOKALE getters
-            // (getHours()/getMinutes()/getSeconds()) om de wijzers te
-            // tekenen. Door hier de tijdstempel met de eigen tijdzone-
-            // offset te verschuiven, geven diezelfde lokale getters toch
-            // de correcte UTC-tijd terug — geen aparte UTC-tekencode nodig.
+            // Further down (onPaint), d is read out with the LOCAL getters
+            // (getHours()/getMinutes()/getSeconds()) to draw the hands. By
+            // shifting the timestamp here by its own timezone offset, those
+            // same local getters still return the correct UTC time — no
+            // separate UTC drawing code needed.
             return new Date(raw.getTime() + raw.getTimezoneOffset() * 60000)
         }
         return raw
@@ -74,10 +73,10 @@ Item {
         return 40000 + dayFrac * 30
     }
 
-    // --- sterrenbeelden-achtergrond: eigen 30s-tijdklok (los van de
-    // seconde-tikkende "now" hierboven) — zelfde reden als op de
-    // skyplot-pagina: sterposities verschuiven zo langzaam dat elke
-    // seconde herberekenen zinloos zwaar zou zijn.
+    // --- constellation background: own 30s time clock (separate from
+    // the second-ticking "now" above) — same reason as on the skyplot
+    // page: star positions shift so slowly that recomputing every
+    // second would be needlessly heavy.
     property date skyNow: new Date()
     Timer { interval: 30000; running: true; repeat: true; onTriggered: page.skyNow = new Date() }
 
@@ -85,14 +84,14 @@ Item {
     property real obsLat: gpsdoModel.gpsLatitude
     property real obsLon: gpsdoModel.gpsLongitude
 
-    // Vooraf berekende sterposities (alleen bijgewerkt op skyNow/hasPos/
-    // obsLat/obsLon-verandering, dus hooguit 1x/30s) — de klok herschildert
-    // zelf nu veel vaker (voor de vloeiende secondewijzer, zie onder), en we
-    // willen niet 20-25x/sec opnieuw voor alle sterren zitten sinussen.
+    // Precomputed star positions (only updated on skyNow/hasPos/obsLat/
+    // obsLon changes, so at most 1x/30s) — the clock itself now repaints
+    // much more often (for the smooth second hand, see below), and we
+    // don't want to recompute sines for all the stars 20-25x/sec.
     property var skyPositions: ({})
 
-    // Zelfde catalogus + lijnstukken als SkyplotPage.qml — zie daar voor
-    // de bronvermelding van de J2000 RA/Dec/magnitude-waarden.
+    // Same catalog + line segments as SkyplotPage.qml — see there for the
+    // source attribution of the J2000 RA/Dec/magnitude values.
     property var starCatalog: ({
         dubhe:  [11.062, 61.75, 1.8],  merak: [11.031, 56.38, 2.4],
         phecda: [11.897, 53.70, 2.4],  megrez: [12.257, 57.03, 3.3],
@@ -206,8 +205,8 @@ Item {
 
     Component.onCompleted: page.recomputeSkyPositions()
 
-    // Achtergrond bewust transparant — de gedeelde sterrenveld/hoek-gloed-
-    // achtergrond zit al achter de swipebare pagina's in main.qml.
+    // Background deliberately transparent — the shared starfield/corner-
+    // glow background is already behind the swipeable pages in main.qml.
     Rectangle {
         anchors.fill: parent
         color: "transparent"
@@ -222,10 +221,10 @@ Item {
                 uiScale: page.uiScale
                 colIce: page.colIce
                 colGold: page.colGold
-                text: "Chronometer — analoog"
+                text: "Chronometer — analog"
             }
 
-            // --- UTC/LOKAAL-knoppen aan weerszijden i.p.v. samen in het midden ---
+            // --- UTC/LOCAL buttons on either side instead of combined in the middle ---
             Item {
                 id: toggleRow
                 width: parent.width
@@ -260,30 +259,30 @@ Item {
                     height: parent.height
                     width: localLabel.implicitWidth + 26 * page.uiScale
                     radius: height / 2
-                    color: page.tzMode === "LOKAAL" ? page.colIce : page.colTile
+                    color: page.tzMode === "LOCAL" ? page.colIce : page.colTile
                     border.width: 2 * page.uiScale
-                    border.color: page.tzMode === "LOKAAL" ? page.colIce : page.colBorder
+                    border.color: page.tzMode === "LOCAL" ? page.colIce : page.colBorder
                     Behavior on color { ColorAnimation { duration: 150 } }
 
                     Text {
                         id: localLabel
                         anchors.centerIn: parent
-                        text: "LOKAAL"
-                        color: page.tzMode === "LOKAAL" ? "#06232f" : page.colInkDim
+                        text: "LOCAL"
+                        color: page.tzMode === "LOCAL" ? "#06232f" : page.colInkDim
                         font.pixelSize: 14 * page.uiScale
                         font.bold: true
                         font.letterSpacing: 1 * page.uiScale
                     }
-                    MouseArea { anchors.fill: parent; onClicked: page.tzMode = "LOKAAL" }
+                    MouseArea { anchors.fill: parent; onClicked: page.tzMode = "LOCAL" }
                 }
             }
 
             Canvas {
                 id: clock
                 width: parent.width
-                // Nog meer ruimte voor de wijzerplaat: geen aparte
-                // "Weergave: ..."-regel meer (de knop toont dat al), dus één
-                // element en één spacing-gap minder dan voorheen.
+                // Even more room for the dial: no separate "View: ..."
+                // line anymore (the button already shows that), so one
+                // fewer element and one fewer spacing gap than before.
                 height: parent.height - 24 * page.uiScale - toggleRow.height - stardateRow.height - 3 * (6 * page.uiScale)
 
                 function hand(ctx, cx, cy, angle, len, width, color, tail) {
@@ -307,22 +306,22 @@ Item {
                     var cx = W / 2, cy = H / 2
                     var R = Math.min(W, H) / 2 - 4 * page.uiScale
 
-                    // --- sterrenbeelden, vaag, ACHTER de wijzerplaat -------
-                    // Zelfde polaire projectie als de skyplot (az=0/Noord
-                    // boven, elevatie 90°=midden) — dus toevallig ook exact
-                    // uitgelijnd met "12 uur boven" op deze klok. Functie
-                    // buiten de if-block gedeclareerd (geen block-scoped
-                    // function declarations — zelfde stijl als polar() op
-                    // de skyplot-pagina).
+                    // --- constellations, faint, BEHIND the dial ------------
+                    // Same polar projection as the skyplot (az=0/North at
+                    // the top, elevation 90°=center) — so it happens to
+                    // line up exactly with "12 o'clock at the top" on this
+                    // clock. Function declared outside the if block (no
+                    // block-scoped function declarations — same style as
+                    // polar() on the skyplot page).
                     function skyPolar(el, az) {
                         var rad = R * (1 - el / 90)
                         var a = (az - 90) * Math.PI / 180
                         return [cx + rad * Math.cos(a), cy + rad * Math.sin(a)]
                     }
                     if (page.hasPos) {
-                        // Vooraf gecachte posities (page.recomputeSkyPositions,
-                        // hooguit 1x/30s) — niet hier opnieuw berekenen, dit
-                        // onPaint-blok draait nu veel vaker (secondewijzer).
+                        // Precomputed/cached positions (page.recomputeSkyPositions,
+                        // at most 1x/30s) — don't recompute here, this
+                        // onPaint block now runs much more often (second hand).
                         var pos = page.skyPositions
 
                         ctx.strokeStyle = "rgba(210,220,255,0.55)"
@@ -378,9 +377,9 @@ Item {
                     var d = page.displayDate()
                     var h = d.getHours() % 12
                     var m = d.getMinutes()
-                    // Milliseconden meenemen i.p.v. alleen hele seconden —
-                    // dat is wat de secondewijzer (en zijdelings ook de
-                    // minutenwijzer) vloeiend laat glijden i.p.v. springen.
+                    // Include milliseconds instead of only whole seconds —
+                    // that's what makes the second hand (and, incidentally,
+                    // the minute hand) glide smoothly instead of jumping.
                     var s = d.getSeconds() + d.getMilliseconds() / 1000
                     var hAngle = ((h + m / 60) / 12) * 2 * Math.PI
                     var mAngle = ((m + s / 60) / 60) * 2 * Math.PI
@@ -396,10 +395,10 @@ Item {
                     ctx.fill()
                 }
 
-                // 40ms == 25fps: vloeiend genoeg voor een glijdende
-                // secondewijzer, nog ruim binnen wat een Pi 3B+ aankan voor
-                // dit simpele Canvas-tekenwerk (de zware sterren-trig zit
-                // niet meer in dit pad, zie skyPositions-cache hierboven).
+                // 40ms == 25fps: smooth enough for a gliding second hand,
+                // still well within what a Pi 3B+ can handle for this
+                // simple Canvas drawing (the heavy star trigonometry is no
+                // longer in this path, see the skyPositions cache above).
                 Timer {
                     interval: 40
                     running: true
@@ -417,7 +416,7 @@ Item {
                 }
             }
 
-            // --- stardate rechts uitgelijnd (geen "Weergave:"-regel meer) ---
+            // --- stardate right-aligned (no "View:" line anymore) ---
             Row {
                 id: stardateRow
                 anchors.right: parent.right

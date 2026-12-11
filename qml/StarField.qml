@@ -1,9 +1,9 @@
 import QtQuick 2.15
 
-// StarField.qml — zwak twinkelend sterrenveld op de achtergrond, zoals de
-// HTML-mockup's ".starfield". Bewust een bescheiden aantal stipjes (30
-// i.p.v. de 50 uit de browser-mockup) — elk stipje is een eigen
-// animatie-timer, en dit draait continu op een Pi 3B+.
+// StarField.qml — faintly twinkling starfield in the background, like the
+// HTML mockup's ".starfield". Deliberately a modest number of dots (30
+// instead of the 50 in the browser mockup) — each dot is its own
+// animation timer, and this runs continuously on a Pi 3B+.
 
 Item {
     id: root

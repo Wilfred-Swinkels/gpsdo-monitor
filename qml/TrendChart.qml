@@ -1,22 +1,22 @@
 import QtQuick 2.15
 
-// TrendChart.qml — herbruikbare trendgrafiek (Canvas-based) voor de
-// nauwkeurigheid- (log-Y) en lampspanning-veroudering-pagina's (lineaire Y),
-// met een gevulde lijn, raster+asaanduidingen en tooltip-op-tik/sleep —
-// hetzelfde idee als de SVG-grafieken in de HTML-mockup, maar dan met
-// QtQuick Canvas i.p.v. losse SVG-elementen (die had ik moeten laten
-// tekenen door DOM-manipulatie, hier tekent Canvas rechtstreeks).
+// TrendChart.qml — reusable trend chart (Canvas-based) for the accuracy
+// page (log-Y) and the lamp-voltage aging page (linear Y), with a filled
+// line, grid+axis labels and tap/drag tooltip — the same idea as the SVG
+// charts in the HTML mockup, but with QtQuick Canvas instead of separate
+// SVG elements (which I would have had to draw via DOM manipulation; here
+// Canvas draws directly).
 //
-// `points` is de QVariantList uit GpsdoModel (accHistory/lampHistory):
-// [{t: seconden-sinds-epoch, v: waarde}, ...]. Leeg/te kort -> lege grafiek
-// (geen crash, gewoon niets tekenen).
+// `points` is the QVariantList from GpsdoModel (accHistory/lampHistory):
+// [{t: seconds-since-epoch, v: value}, ...]. Empty/too short -> empty
+// chart (no crash, just nothing drawn).
 
 Item {
     id: root
 
     property var points: []
-    property real windowSeconds: 0          // 0 = alles
-    property string yMode: "linear"         // "linear" of "log"
+    property real windowSeconds: 0          // 0 = all
+    property string yMode: "linear"         // "linear" or "log"
     property real yMinLog: 1e-11
     property real yMaxLog: 1e-8
     property color lineColor: "#80c8ec"
@@ -24,13 +24,13 @@ Item {
     property color gridColor: "#3a3f52"
     property color labelColor: "#7d8296"
     property real uiScale: 1.0
-    // Alleen relevant voor yMode "log": de Y-positie toont altijd |v| (zie
-    // yFracLog), dus een teken-wissel (+ naar - of andersom) is normaal
-    // onzichtbaar — lijkt gewoon een duik naar de bodem. Met signAware:true
-    // wordt elk lijnsegment gekleurd op het teken van zijn eindpunt, zodat
-    // zo'n nul-doorgang zichtbaar wordt als kleurwissel i.p.v. verborgen te
-    // blijven. Default false, dus bestaand gedrag (bv. de lineaire
-    // lampspanning-pagina) blijft ongewijzigd.
+    // Only relevant for yMode "log": the Y position always shows |v| (see
+    // yFracLog), so a sign change (+ to - or vice versa) is normally
+    // invisible — it just looks like a dip to the bottom. With
+    // signAware:true each line segment is colored based on the sign of its
+    // endpoint, so such a zero crossing becomes visible as a color change
+    // instead of staying hidden. Default false, so existing behavior (e.g.
+    // the linear lamp-voltage page) remains unchanged.
     property bool signAware: false
     property color negativeLineColor: "#f3714f"
     property var valueFormatter: function (v) { return v.toFixed(2) }
@@ -89,7 +89,7 @@ Item {
                 return padT + frac * chartH
             }
 
-            // -- raster + Y-labels --
+            // -- grid + Y labels --
             ctx.font = (10 * root.uiScale) + "px monospace"
             var gridVals = []
             if (root.yMode === "log") {
@@ -110,7 +110,7 @@ Item {
                 ctx.fillText(root.valueFormatter(gridVals[k]), padL - 6, gy + 3)
             }
 
-            // -- X-ticks --
+            // -- X ticks --
             var nTicks = 4
             for (var ti = 0; ti <= nTicks; ti++) {
                 var t = from + (now - from) * (ti / nTicks)
@@ -122,7 +122,7 @@ Item {
                 ctx.fillText(root.timeFormatter(t), x, H - padB + 14 * root.uiScale)
             }
 
-            // -- gevulde lijn --
+            // -- filled line --
             var grad = ctx.createLinearGradient(0, padT, 0, H - padB)
             grad.addColorStop(0, Qt.rgba(root.fillColor.r, root.fillColor.g, root.fillColor.b, 0.22))
             grad.addColorStop(1, Qt.rgba(root.fillColor.r, root.fillColor.g, root.fillColor.b, 0))
