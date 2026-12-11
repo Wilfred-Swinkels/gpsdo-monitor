@@ -5,7 +5,23 @@ monitoring/logging-dashboard op een Raspberry Pi 3B+ met 720×720 touchscreen.
 Puur uitlezen/visualiseren, geen sturing van de FLL-loop zelf.
 
 Achtergrond, protocol-details, hardwarekeuzes en het UI-ontwerp staan in het
-uitgebreide projectoverzicht (Claude Project "GPSDRBO").
+uitgebreide projectoverzicht (Claude Project "GPSDRBO") en in
+[`PROJECT_NOTES.md`](PROJECT_NOTES.md).
+
+## Schermafbeeldingen
+
+<table>
+<tr>
+<td><img src="docs/screenshots/overview.png" width="360" alt="Overview-scherm"><br><sub>Overview — lock-status, Δf/f, GPS-grid</sub></td>
+<td><img src="docs/screenshots/skyplot.png" width="360" alt="Skyplot-scherm"><br><sub>Skyplot — satellieten + positie-deviatie-track</sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/fll-state.png" width="360" alt="FLL-state-scherm"><br><sub>FLL-state — VE2ZAZ-statusvelden</sub></td>
+<td><img src="docs/screenshots/gps-fix.png" width="360" alt="GPS-fix-scherm"><br><sub>GPS-fix — alle satellieten als kolommen</sub></td>
+</tr>
+</table>
+
+<img src="docs/screenshots/survey-accuracy-trend.png" width="360" alt="Survey-In-nauwkeurigheid-trendscherm"><br><sub>Survey-In-nauwkeurigheid — trend</sub>
 
 ## Status
 
