@@ -221,7 +221,7 @@ Window {
                     text: root.clockDateText
                     color: colInkDim
                     font.family: "monospace"
-                    font.pixelSize: 9 * root.uiScale
+                    font.pixelSize: 11 * root.uiScale
                 }
             }
         }

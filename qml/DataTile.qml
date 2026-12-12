@@ -57,7 +57,7 @@ Rectangle {
             elide: Text.ElideRight
             text: tile.label
             color: tile.colInkDim
-            font.pixelSize: 10 * tile.uiScale
+            font.pixelSize: 12 * tile.uiScale
             font.letterSpacing: 1
         }
     }

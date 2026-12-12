@@ -157,7 +157,7 @@ Item {
                 wrapMode: Text.WordWrap
                 text: "TSic 506F ZACwire sensor on GPIO17 — base plate temperature, intended to later be correlated with Δf/f drift of the Rb source."
                 color: page.colInkDim
-                font.pixelSize: 10 * page.uiScale
+                font.pixelSize: 12 * page.uiScale
                 font.italic: true
             }
         }

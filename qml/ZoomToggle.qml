@@ -33,7 +33,7 @@ Row {
                 anchors.centerIn: parent
                 text: modelData.label
                 color: modelData.value === root.selectedValue ? "#06232f" : root.colInkDim
-                font.pixelSize: 11 * root.uiScale
+                font.pixelSize: 13 * root.uiScale
                 font.bold: true
                 font.letterSpacing: 1 * root.uiScale
             }

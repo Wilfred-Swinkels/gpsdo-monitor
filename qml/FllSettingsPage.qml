@@ -60,7 +60,7 @@ Item {
                       ? "Bench-tuning parameters (manual section 4.4.4) — change only with the real GPS/VCXO combination on the bench."
                       : "Requesting current parameters from the VE2ZAZ..."
                 color: page.colInkDim
-                font.pixelSize: 11 * page.uiScale
+                font.pixelSize: 13 * page.uiScale
             }
 
             ParameterStepper {

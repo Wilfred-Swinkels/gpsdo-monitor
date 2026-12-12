@@ -177,7 +177,7 @@ Item {
                 wrapMode: Text.WordWrap
                 text: "Δf/f from the VE2ZAZ freq. readout relative to 0x6800 (field 6) — running average since the last unbroken lock, not the raw sample-by-sample readout. Works fine in the normal M01 steady state; no M02/accumulated-difference is needed for it. Axis shows |Δf/f|: ice blue = positive, orange = negative."
                 color: page.colInkDim
-                font.pixelSize: 10 * page.uiScale
+                font.pixelSize: 12 * page.uiScale
                 font.italic: true
             }
         }

@@ -165,7 +165,7 @@ Item {
                                 text: modelData.svid
                                 color: modelData.usedInFix ? page.colIce : page.colInkDim
                                 font.family: "monospace"
-                                font.pixelSize: 8 * page.uiScale
+                                font.pixelSize: 10 * page.uiScale
                             }
                         }
                     }
@@ -176,7 +176,7 @@ Item {
                     anchors.centerIn: parent
                     text: "no satellite data"
                     color: page.colInkDim
-                    font.pixelSize: 12 * page.uiScale
+                    font.pixelSize: 14 * page.uiScale
                     horizontalAlignment: Text.AlignHCenter
                 }
             }

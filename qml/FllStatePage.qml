@@ -78,7 +78,7 @@ Item {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: modelData.label
                                 color: on ? modelData.textOn : page.colInkDim
-                                font.pixelSize: 9 * page.uiScale
+                                font.pixelSize: 11 * page.uiScale
                                 font.letterSpacing: 1
                             }
                         }

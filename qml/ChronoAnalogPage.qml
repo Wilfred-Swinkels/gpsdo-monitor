@@ -246,7 +246,7 @@ Item {
                         anchors.centerIn: parent
                         text: "UTC"
                         color: page.tzMode === "UTC" ? "#06232f" : page.colInkDim
-                        font.pixelSize: 14 * page.uiScale
+                        font.pixelSize: 16 * page.uiScale
                         font.bold: true
                         font.letterSpacing: 1 * page.uiScale
                     }
@@ -269,7 +269,7 @@ Item {
                         anchors.centerIn: parent
                         text: "LOCAL"
                         color: page.tzMode === "LOCAL" ? "#06232f" : page.colInkDim
-                        font.pixelSize: 14 * page.uiScale
+                        font.pixelSize: 16 * page.uiScale
                         font.bold: true
                         font.letterSpacing: 1 * page.uiScale
                     }

@@ -160,7 +160,7 @@ Item {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: page.dateLine(page.now)
                             color: page.colInkDim
-                            font.pixelSize: 15 * page.uiScale
+                            font.pixelSize: 17 * page.uiScale
                             font.family: "monospace"
                         }
                     }
@@ -231,7 +231,7 @@ Item {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: page.dateLineUtc(page.now)
                             color: page.colInkDim
-                            font.pixelSize: 15 * page.uiScale
+                            font.pixelSize: 17 * page.uiScale
                             font.family: "monospace"
                         }
                     }

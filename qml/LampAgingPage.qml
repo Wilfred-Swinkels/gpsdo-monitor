@@ -152,7 +152,7 @@ Item {
                 wrapMode: Text.WordWrap
                 text: "Separate from the live lamp voltage on Overview — this is a distinct long-term model (±1 sample/hour), deliberately isolated from lock-search jitter."
                 color: page.colInkDim
-                font.pixelSize: 10 * page.uiScale
+                font.pixelSize: 12 * page.uiScale
                 font.italic: true
             }
         }

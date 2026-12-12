@@ -73,7 +73,7 @@ Rectangle {
                 elide: Text.ElideRight
                 text: root.label
                 color: root.colInkDim
-                font.pixelSize: 10 * root.uiScale
+                font.pixelSize: 12 * root.uiScale
                 font.letterSpacing: 1
             }
         }

@@ -50,7 +50,7 @@ Item {
             var W = width, H = height
             ctx.clearRect(0, 0, W, H)
 
-            var padL = 46 * root.uiScale, padR = 6 * root.uiScale
+            var padL = 54 * root.uiScale, padR = 6 * root.uiScale
             var padT = 6 * root.uiScale, padB = 20 * root.uiScale
             var chartW = Math.max(1, W - padL - padR)
             var chartH = Math.max(1, H - padT - padB)
@@ -90,7 +90,11 @@ Item {
             }
 
             // -- grid + Y labels --
-            ctx.font = (10 * root.uiScale) + "px monospace"
+            // 12px (was 10) + padL widened from 46->54 to match, at
+            // Wilfred's request to make the small/dim UI text bigger —
+            // scientific-notation Y labels (e.g. "1.2E-09") are wide enough
+            // at this size that the extra left padding avoids clipping.
+            ctx.font = (12 * root.uiScale) + "px monospace"
             var gridVals = []
             if (root.yMode === "log") {
                 var expMin = Math.round(Math.log(root.yMinLog) / Math.LN10)

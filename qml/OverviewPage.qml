@@ -199,7 +199,7 @@ Item {
                 text: "avg:"
                 color: page.colInkDim
                 font.family: "monospace"
-                font.pixelSize: 17 * page.uiScale
+                font.pixelSize: 19 * page.uiScale
             }
             Text {
                 anchors.centerIn: parent

@@ -218,8 +218,12 @@ Item {
                         ctx.beginPath(); ctx.arc(cx, cy, rad, 0, 2 * Math.PI); ctx.stroke()
                     })
 
-                    ctx.fillStyle = "#7d8296"
-                    ctx.font = "bold " + (13 * page.uiScale) + "px sans-serif"
+                    // Hardcoded instead of page.colInkDim: Canvas fillStyle
+                    // needs a literal color string, can't bind to a QML
+                    // property — kept in sync with main.qml's colInkDim by
+                    // hand (lightened 12-12-2026, was #7d8296).
+                    ctx.fillStyle = "#a8aec2"
+                    ctx.font = "bold " + (15 * page.uiScale) + "px sans-serif"
                     ctx.textAlign = "center"
                     var dirs = ["N", "E", "S", "W"]
                     for (var i = 0; i < 4; i++) {
@@ -405,7 +409,7 @@ Item {
                 Text {
                     text: "weak"
                     color: page.colInkDim
-                    font.pixelSize: 10 * page.uiScale
+                    font.pixelSize: 12 * page.uiScale
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 Rectangle {
@@ -425,7 +429,7 @@ Item {
                 Text {
                     text: "strong (CN0)"
                     color: page.colInkDim
-                    font.pixelSize: 10 * page.uiScale
+                    font.pixelSize: 12 * page.uiScale
                     anchors.verticalCenter: parent.verticalCenter
                 }
             }
@@ -439,7 +443,7 @@ Item {
                     width: parent.width / 2
                     text: gpsdoModel.satsVisible + " satellites in view"
                     color: page.colInkDim
-                    font.pixelSize: 12 * page.uiScale
+                    font.pixelSize: 14 * page.uiScale
                     font.family: "monospace"
                 }
                 Text {
@@ -447,7 +451,7 @@ Item {
                     horizontalAlignment: Text.AlignRight
                     text: gpsdoModel.satsUsed + " used in fix"
                     color: page.colInkDim
-                    font.pixelSize: 12 * page.uiScale
+                    font.pixelSize: 14 * page.uiScale
                     font.family: "monospace"
                 }
             }
