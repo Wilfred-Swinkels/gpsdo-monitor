@@ -329,6 +329,24 @@ validated against real hardware.
   survived. Lesson: prefer surgical reverts (restore a specific backup)
   over blanket `git checkout --` when an uncommitted change is known to
   be worth keeping.
+- **2026-12-12:** Added on-screen tuning for the VE2ZAZ's N/L/H/F
+  bench-tuning parameters (`FllSettingsPage.qml`, page 10) — considered and
+  rejected porting VE2ZAZ's own Windows MonTrol tool to Linux, since
+  `FllLink` already implements the protocol from scratch (`sendCommand()`)
+  and a from-scratch port of a whole separate GUI app would mostly
+  duplicate that work. `FllLink` gained `requestParameters()`/
+  `set{Negate,LockLimit,Holdover,FineCoarse}Threshold()` plus parsing for
+  the "P" parameter-string response (section 5.2, a 9-field shape distinct
+  from the 10-field status line) — deliberately NOT exposing setters for O
+  (10MHz output mode) or X (VCXO slope sign), since getting either wrong
+  risks disabling the output entirely or inverting the control-loop
+  direction. Input is four ±0x01/±0x10 stepper buttons per parameter
+  (`ParameterStepper.qml`) rather than a numeric keypad, consistent with
+  this project's avoidance of QtQuick.Controls (no ready-made virtual
+  keyboard). Also fixed the Pi build running fully unoptimized (`-O0`,
+  CMake's own default when `CMAKE_BUILD_TYPE` is never set) — switched the
+  default to `Release`, which Wilfred confirmed made the QML/Canvas UI
+  noticeably faster on the Pi 3B+.
 
 ## Future plans
 

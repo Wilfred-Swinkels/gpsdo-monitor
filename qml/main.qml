@@ -2,7 +2,7 @@ import QtQuick 2.15
 import QtQuick.Window 2.15
 
 // main.qml — LCARS-style frame (header/rail/footer + swipeable pages)
-// around the 9 pages of the UI. Deliberately a plain Window instead of
+// around the 10 pages of the UI. Deliberately a plain Window instead of
 // ApplicationWindow, and anchors instead of Column/Layout (no implicit-
 // height circularity), and no QtQuick.Controls (page navigation below is
 // built with a bare ListView instead of SwipeView) — see the project
@@ -287,7 +287,7 @@ Window {
         boundsBehavior: Flickable.StopAtBounds
         clip: true
 
-        model: 9
+        model: 10
         delegate: Item {
             required property int index
             width: pagesList.width
@@ -306,7 +306,7 @@ Window {
     property var pageComponents: [
         overviewComp, skyplotComp, fllStateComp, gpsFixComp,
         chronoAnalogComp, chronoDigitalComp, accTrendComp, lampAgingComp,
-        tempTrendComp
+        tempTrendComp, fllSettingsComp
     ]
 
     Component {
@@ -387,6 +387,15 @@ Window {
     Component {
         id: tempTrendComp
         TemperatureTrendPage {
+            uiScale: root.uiScale
+            colBg: root.colBg; colTile: root.colTile; colBorder: root.colBorder
+            colInk: root.colInk; colInkDim: root.colInkDim
+            colGold: root.colGold; colIce: root.colIce
+        }
+    }
+    Component {
+        id: fllSettingsComp
+        FllSettingsPage {
             uiScale: root.uiScale
             colBg: root.colBg; colTile: root.colTile; colBorder: root.colBorder
             colInk: root.colInk; colInkDim: root.colInkDim

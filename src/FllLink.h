@@ -33,10 +33,13 @@
 //    Voting) + large S (0x0200 = 512 samples), the setting the manual
 //    itself recommends for the best long-term accuracy.
 //  - N/L/H/F (negate/lock-limit/holdover-limit/coarse-fine threshold) are
-//    NOT touched: the manual explicitly states this needs to be tuned
-//    empirically per GPS/VCXO combination (section 4.4.4) — that's
-//    something to do on the bench with the real hardware later, not
-//    something to make up here.
+//    NEVER touched automatically: the manual explicitly states this needs
+//    to be tuned empirically per GPS/VCXO combination (section 4.4.4) —
+//    not something to guess at in firmware logic. Settable manually via
+//    setNegateThreshold()/setLockLimitThreshold()/setHoldoverThreshold()/
+//    setFineCoarseThreshold() (12-12-2026, for the touchscreen FLL-settings
+//    page) — but only ever in direct response to an explicit user action,
+//    never from within this class itself.
 //
 #include <QObject>
 #include <QByteArray>
@@ -57,6 +60,24 @@ struct FllStatus {
     qint16  accumFreqDiff = 0;  // two's complement, meaning depends on M01/M02
     quint16 timestamp = 0;      // free-running 16-bit counter, +1 per 16s
     quint16 holdoverCounter = 0;
+    bool    valid = false;
+};
+
+// One parsed FLL parameter string (manual section 5.2), requested via the
+// "P" command -- a different shape than FllStatus above (9 fields here vs.
+// 10 there), and unlike FllStatus the device does NOT report this
+// proactively on its own 16s cadence, only in direct response to "P".
+// Example raw string: S 0128 | F 08 | L 04 | H 08 | W C8 | N 03 | O 02 | X 01 | M 01
+struct FllParameters {
+    quint16 sampleSize = 0;          // S: averaging cycle size (samples per DAC update)
+    quint8  fineCoarseThreshold = 0; // F: coarse/fine switch-over threshold
+    quint8  lockLimitThreshold = 0;  // L: lock-detect threshold
+    quint8  holdoverThreshold = 0;   // H: holdover-entry threshold
+    quint8  holdoverWait = 0;        // W: holdover wait time
+    quint8  negateThreshold = 0;     // N: freq-change-negate threshold
+    quint8  outputMode = 0;          // O: 10MHz output mode
+    quint8  vcxoSlopeSign = 0;       // X: VCXO slope sign
+    quint8  averagingMode = 0;       // M: 01=Voting, 02=Summing
     bool    valid = false;
 };
 
@@ -81,8 +102,33 @@ public:
     // the first time something outside FllLink itself sends a command.
     void sendCommand(const QString &cmd);
 
+    // Requests a fresh parameter string ("P", manual section 5.2) -- the
+    // result comes back asynchronously via parametersReported(), not as a
+    // return value, same pattern as the rest of this class (everything is
+    // signal-driven since the transport itself is async).
+    void requestParameters();
+
+    // N/L/H/F setters (12-12-2026, for the FLL-settings UI page): the
+    // manual explicitly calls these out as needing empirical per-GPS/VCXO
+    // bench tuning (section 4.4.4, see also the class-level comment) -- so
+    // unlike kAcquisitionMode/kAcquisitionCycle these are never touched
+    // automatically, only in direct response to an explicit user action.
+    // Deliberately NOT exposing setters for O (10MHz output mode) or X
+    // (VCXO slope sign): getting either of those wrong risks disabling the
+    // output entirely or inverting the control-loop direction, which is a
+    // different risk category than the other four. Each formats the
+    // correct 2-hex-digit VE2ZAZ command and sends it -- the updated value
+    // is only reflected in the next requestParameters() response, these
+    // setters don't update FllParameters themselves (the device doesn't
+    // ACK/echo).
+    void setNegateThreshold(quint8 value);     // Nxx
+    void setLockLimitThreshold(quint8 value);  // Lxx
+    void setHoldoverThreshold(quint8 value);   // Hxx
+    void setFineCoarseThreshold(quint8 value); // Fxx
+
 signals:
     void statusUpdated(const FllStatus &status);
+    void parametersReported(const FllParameters &params);
     void lockAcquired();   // fires exactly once: the FIRST confirmed lock
     void lockLost();       // fires if a previously confirmed lock drops
 
@@ -106,6 +152,14 @@ private:
     void switchToSteadyStatePhase();
     void handleLine(const QByteArray &line);
     static bool parseStatus(const QByteArray &line, FllStatus &out, QString &errorOut);
+    static bool parseParameters(const QByteArray &line, FllParameters &out, QString &errorOut);
+
+    // Shared by the four public setXxxThreshold() methods above: formats
+    // "<letter><2 hex digits>" and sends it, after guarding against 0x00
+    // (manual section 6: "hex value 0x00 is never allowed as a parameter")
+    // here at the protocol-authoritative layer rather than trusting every
+    // caller -- e.g. a QML stepper that allows decrementing down to 0.
+    void sendParameterCommand(QChar letter, quint8 value);
 
     void processIncomingBytes(const QByteArray &bytes);
     void sendGpioBytes(const QByteArray &bytes);

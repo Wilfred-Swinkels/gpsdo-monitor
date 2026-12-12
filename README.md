@@ -29,9 +29,10 @@ The serial link to the VE2ZAZ FLL controller has been verified against real
 hardware. The UBX link has been converted from the LEA-5T to the u-blox
 NEO-M8P-2 and confirmed working against the real module (Survey-In,
 satellite tracking, and GPS Time Mode all verified on real hardware).
-The full UI is in place now: **9 QML screens** (LCARS-style, 720×720,
+The full UI is in place now: **10 QML screens** (LCARS-style, 720×720,
 swipeable) — Overview, Skyplot, FLL state, GPS fix, analog clock, digital
-clock, accuracy trend (Δf/f), lamp-aging trend, and temperature trend.
+clock, accuracy trend (Δf/f), lamp-aging trend, temperature trend, and FLL
+settings (on-screen N/L/H/F bench tuning).
 
 The TSic 506F temperature sensor (GPIO17) has been verified against real
 hardware, including recent fixes for false temperature-jump rejections from
@@ -111,11 +112,11 @@ QT_QPA_PLATFORM=eglfs QT_QPA_EGLFS_HIDECURSOR=1 ./build/gpsdo_app \
     --fll-gpio-tx 5 --fll-gpio-rx 6 --gps /dev/serial0 --tsic 17 --adc /dev/i2c-1 --bite 27
 ```
 
-Opens a 720×720 window with the swipeable 9-page UI: Overview (lock status
+Opens a 720×720 window with the swipeable 10-page UI: Overview (lock status
 LOCKED/UNLOCKED/HOLDOVER/DISABLED with LCARS color coding, Δf/f accuracy,
 DAC value, 2×3 GPS grid), Skyplot, FLL state, GPS fix, analog clock, digital
-clock, accuracy trend (Δf/f), lamp-aging trend, and temperature trend.
-`--fll-gpio-tx`/`--fll-gpio-rx`, `--gps`,
+clock, accuracy trend (Δf/f), lamp-aging trend, temperature trend, and FLL
+settings. `--fll-gpio-tx`/`--fll-gpio-rx`, `--gps`,
 `--tsic`, `--adc` and `--bite` are all optional — leave one out and the
 corresponding part of the screen just stays at "—" instead of the program
 crashing. `--tsic`/`--bite` require root (pigpio talks directly to
@@ -265,7 +266,7 @@ git pull && cmake --build build && ./run.sh
   `--bite`/`--reset-survey-in`/...), opens the links/drivers and loads
   `qml/main.qml`.
 - `qml/main.qml` — LCARS frame (header with clock, left rail, footer)
-  around the 9 pages, with swipe navigation and 180° screen rotation.
+  around the 10 pages, with swipe navigation and 180° screen rotation.
 - `qml/OverviewPage.qml` — page 1: lock hero, accuracy strip, lamp/xtal
   placeholder, 2×3 stat grid.
 - `qml/SkyplotPage.qml` — page 2: polar diagram of all visible satellites
@@ -286,12 +287,17 @@ git pull && cmake --build build && ./run.sh
   days), separate from the live Overview value — waiting on the MCP3426.
 - `qml/TemperatureTrendPage.qml` — page 9: "Base plate" temperature trend
   (TSic 506F), same readout+zoom+chart pattern as AccuracyTrendPage.
+- `qml/FllSettingsPage.qml` — page 10: on-screen stepper tuning for the
+  VE2ZAZ's N/L/H/F bench-tuning parameters (manual section 4.4.4), via
+  `GpsdoModel::requestFllParameters()`/`setFllXxx()`.
 - `qml/TrendChart.qml` — reusable Canvas trend chart (log-Y and linear-Y)
   with grid, axis labels and tap/drag tooltip.
 - `qml/DataTile.qml` — reusable value-on-top/label-below tile for FLL
   state/GPS fix/accuracy, including a tappable variant (alarm reset).
 - `qml/StatTile.qml` — reusable label+value tile (Overview style).
 - `qml/ZoomToggle.qml` — reusable time-window switch for the trend pages.
+- `qml/ParameterStepper.qml` — reusable ±0x01/±0x10 stepper row for
+  FllSettingsPage.qml.
 - `qml/BackgroundGlow.qml` / `qml/StarField.qml` — decorative LCARS
   background elements.
 - `qml/PageTitle.qml` — reusable page-title header.

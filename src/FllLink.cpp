@@ -108,6 +108,24 @@ void FllLink::sendCommand(const QString &cmd) {
     sendGpioBytes((cmd + QStringLiteral("\r\n")).toLatin1());
 }
 
+void FllLink::requestParameters() {
+    sendCommand(QStringLiteral("P"));
+}
+
+void FllLink::sendParameterCommand(QChar letter, quint8 value) {
+    if (value == 0) {
+        qWarning() << "FllLink: refusing to send" << letter << "00 -- 0x00 is never a valid "
+                      "VE2ZAZ parameter value (manual section 6)";
+        return;
+    }
+    sendCommand(QStringLiteral("%1%2").arg(letter).arg(value, 2, 16, QLatin1Char('0')).toUpper());
+}
+
+void FllLink::setNegateThreshold(quint8 value) { sendParameterCommand(QLatin1Char('N'), value); }
+void FllLink::setLockLimitThreshold(quint8 value) { sendParameterCommand(QLatin1Char('L'), value); }
+void FllLink::setHoldoverThreshold(quint8 value) { sendParameterCommand(QLatin1Char('H'), value); }
+void FllLink::setFineCoarseThreshold(quint8 value) { sendParameterCommand(QLatin1Char('F'), value); }
+
 void FllLink::sendGpioBytes(const QByteArray &bytes) {
     if (!m_pigpioReady || bytes.isEmpty())
         return;
@@ -188,15 +206,21 @@ void FllLink::handleLine(const QByteArray &line) {
 
     FllStatus status;
     QString parseErrorReason;
-    // Only the 10-field FLL status string is handled here (section 5.1).
-    // The parameter string (section 5.2, a different shape) and menu/
-    // version text are naturally rejected by parseStatus() (wrong number
-    // of fields) -- a full implementation would parse those separately to
-    // check S/M confirmations, but that's not needed for the lock-speedup
-    // logic itself. We DO report this via parseError() instead of
-    // silently ignoring it, so that "nothing is coming in" and "something
-    // is coming in but it doesn't parse" can be told apart.
+    // The 10-field FLL status string (section 5.1) is what arrives on the
+    // device's own ~16s cadence, so try that shape first.
     if (!parseStatus(line, status, parseErrorReason)) {
+        // Not a status line -- try the 9-field parameter string instead
+        // (section 5.2, only arrives in direct response to our own "P"
+        // request, see requestParameters()). Menu/version text matches
+        // neither shape and falls through to parseError() below, same as
+        // before -- this still lets "nothing is coming in" and "something
+        // is coming in but it doesn't parse" be told apart.
+        FllParameters params;
+        QString paramsErrorReason;
+        if (parseParameters(line, params, paramsErrorReason)) {
+            emit parametersReported(params);
+            return;
+        }
         emit parseError(line, parseErrorReason);
         return;
     }
@@ -282,6 +306,59 @@ bool FllLink::parseStatus(const QByteArray &line, FllStatus &out, QString &error
     if (!ok) { errorOut = QStringLiteral("field 9 (timestamp) is not a valid hex value"); return false; }
     out.holdoverCounter = trimmed(f[9]).toUShort(&ok, 16);
     if (!ok) { errorOut = QStringLiteral("field 10 (holdover) is not a valid hex value"); return false; }
+
+    out.valid = true;
+    return true;
+}
+
+bool FllLink::parseParameters(const QByteArray &line, FllParameters &out, QString &errorOut) {
+    // Example: S 0128 | F 08 | L 04 | H 08 | W C8 | N 03 | O 02 | X 01 | M 01
+    const QList<QByteArray> f = line.split('|');
+    if (f.size() != 9) {
+        errorOut = QStringLiteral("expected 9 '|'-separated fields, got %1").arg(f.size());
+        return false;
+    }
+
+    // Field order is fixed by the manual (S/F/L/H/W/N/O/X/M) -- checked
+    // here so a format change upstream fails loudly (via parseError())
+    // instead of silently mis-assigning a value to the wrong parameter.
+    auto parseField = [&errorOut](const QByteArray &rawField, int fieldNum, char expectedLetter,
+                                   quint32 &valueOut) -> bool {
+        const QByteArray field = rawField.trimmed();
+        if (field.isEmpty() || field.at(0) != expectedLetter) {
+            errorOut = QStringLiteral("field %1: expected to start with '%2'")
+                           .arg(fieldNum).arg(QLatin1Char(expectedLetter));
+            return false;
+        }
+        bool ok = false;
+        valueOut = field.mid(1).trimmed().toUInt(&ok, 16);
+        if (!ok) {
+            errorOut = QStringLiteral("field %1 ('%2') is not a valid hex value")
+                           .arg(fieldNum).arg(QLatin1Char(expectedLetter));
+            return false;
+        }
+        return true;
+    };
+
+    quint32 v = 0;
+    if (!parseField(f[0], 1, 'S', v)) return false;
+    out.sampleSize = static_cast<quint16>(v);
+    if (!parseField(f[1], 2, 'F', v)) return false;
+    out.fineCoarseThreshold = static_cast<quint8>(v);
+    if (!parseField(f[2], 3, 'L', v)) return false;
+    out.lockLimitThreshold = static_cast<quint8>(v);
+    if (!parseField(f[3], 4, 'H', v)) return false;
+    out.holdoverThreshold = static_cast<quint8>(v);
+    if (!parseField(f[4], 5, 'W', v)) return false;
+    out.holdoverWait = static_cast<quint8>(v);
+    if (!parseField(f[5], 6, 'N', v)) return false;
+    out.negateThreshold = static_cast<quint8>(v);
+    if (!parseField(f[6], 7, 'O', v)) return false;
+    out.outputMode = static_cast<quint8>(v);
+    if (!parseField(f[7], 8, 'X', v)) return false;
+    out.vcxoSlopeSign = static_cast<quint8>(v);
+    if (!parseField(f[8], 9, 'M', v)) return false;
+    out.averagingMode = static_cast<quint8>(v);
 
     out.valid = true;
     return true;

@@ -52,6 +52,24 @@ class GpsdoModel : public QObject {
     Q_PROPERTY(QString alarmText READ alarmText NOTIFY fllChanged)
     Q_PROPERTY(QString rawFllLine READ rawFllLine NOTIFY rawFllLineChanged)
 
+    // --- FLL settings (N/L/H/F bench tuning, 12-12-2026) --------------------
+    // Exposes exactly the 4 parameters the manual calls out as needing
+    // empirical per-GPS/VCXO tuning (section 4.4.4, see FllLink.h) via a
+    // dedicated touchscreen settings page — deliberately NOT exposing S/M
+    // (already managed automatically by FllLink's acquisition logic) or O/X
+    // (10MHz output mode / VCXO slope sign: getting either wrong risks
+    // disabling the output or inverting the control-loop direction, a
+    // different risk category than the other four). Unlike the FllStatus-
+    // backed properties above, the VE2ZAZ does NOT report these on its own
+    // 16s cadence — only in direct response to a "P" request — so
+    // hasFllParameters() stays false until requestFllParameters() has been
+    // called at least once (see FllSettingsPage.qml's Component.onCompleted).
+    Q_PROPERTY(bool hasFllParameters READ hasFllParameters NOTIFY fllParametersChanged)
+    Q_PROPERTY(int fllNegateThreshold READ fllNegateThreshold NOTIFY fllParametersChanged)
+    Q_PROPERTY(int fllLockLimitThreshold READ fllLockLimitThreshold NOTIFY fllParametersChanged)
+    Q_PROPERTY(int fllHoldoverThreshold READ fllHoldoverThreshold NOTIFY fllParametersChanged)
+    Q_PROPERTY(int fllFineCoarseThreshold READ fllFineCoarseThreshold NOTIFY fllParametersChanged)
+
     // --- NEO-M8P / GpsLink -------------------------------------------------
     Q_PROPERTY(bool hasGpsData READ hasGpsData NOTIFY gpsChanged)
     Q_PROPERTY(int satsUsed READ satsUsed NOTIFY gpsChanged)
@@ -173,6 +191,28 @@ public:
     // is attached yet (e.g. --fll not given).
     Q_INVOKABLE void clearFllAlarm();
 
+    // Requests a fresh "P" parameter-string read from the VE2ZAZ (12-12-2026,
+    // for FllSettingsPage.qml) — unlike FllStatus, the device never reports
+    // these on its own, so the UI must explicitly ask. No-op if no FllLink
+    // is attached. Call once when the settings page becomes visible
+    // (Component.onCompleted); setFllXxx() below already re-requests
+    // automatically after every change, so manual refresh isn't otherwise
+    // needed.
+    Q_INVOKABLE void requestFllParameters();
+
+    // Set one of the 4 bench-tuning parameters (see the Q_PROPERTY block
+    // above for why only these 4 and not S/M/O/X). Values are clamped to
+    // 1-255 here — QML steppers pass plain ints with no built-in range
+    // limit, and FllLink::sendParameterCommand() would otherwise silently
+    // refuse an out-of-range/zero value without the UI ever finding out.
+    // Each schedules a fresh requestFllParameters() ~500ms later so the
+    // displayed value updates on its own (the VE2ZAZ doesn't ACK/echo these
+    // commands, so there's no earlier moment to refresh from).
+    Q_INVOKABLE void setFllNegateThreshold(int value);
+    Q_INVOKABLE void setFllLockLimitThreshold(int value);
+    Q_INVOKABLE void setFllHoldoverThreshold(int value);
+    Q_INVOKABLE void setFllFineCoarseThreshold(int value);
+
     // Persistence for lampHistory (18-08-2026, following Wilfred's valid
     // point: 1 sample/hour only makes sense if the history survives a
     // restart — otherwise the aging trend fragments on every reboot/
@@ -198,6 +238,12 @@ public:
     QString holdoverHex() const;
     QString alarmText() const;
     QString rawFllLine() const { return m_rawFllLine; }
+
+    bool hasFllParameters() const { return m_fllParameters.valid; }
+    int fllNegateThreshold() const { return m_fllParameters.negateThreshold; }
+    int fllLockLimitThreshold() const { return m_fllParameters.lockLimitThreshold; }
+    int fllHoldoverThreshold() const { return m_fllParameters.holdoverThreshold; }
+    int fllFineCoarseThreshold() const { return m_fllParameters.fineCoarseThreshold; }
 
     bool hasGpsData() const { return m_gpsFix.valid; }
     int satsUsed() const { return m_gpsFix.numSatellites; }
@@ -235,6 +281,7 @@ public:
 
 signals:
     void fllChanged();
+    void fllParametersChanged();
     void gpsChanged();
     void surveyInChanged();
     void surveyInAccHistoryChanged();
@@ -250,6 +297,7 @@ signals:
 
 private slots:
     void onFllStatus(const FllStatus &status);
+    void onFllParameters(const FllParameters &params);
     void onGpsFix(const GpsFix &fix);
     void onGpsSatellites(const QList<GpsSatellite> &satellites);
     void onSurveyIn(const SurveyInStatus &status);
@@ -302,6 +350,7 @@ private:
     static constexpr int kTsicListenTimeoutMs = 400;       // give up and retry later if this elapses without a valid measurement
 
     FllStatus m_fllStatus;
+    FllParameters m_fllParameters;
     GpsFix m_gpsFix;
     QList<GpsSatellite> m_satellites;
 
