@@ -7,12 +7,20 @@ import QtQuick 2.15
 //
 // Position-deviation track (green, added on request 12-10-2026, cf. the
 // "Deviation Map" in u-center): reuses the same center point/circles as
-// the elevation rings above, but with its own auto-scaling distance
-// meaning (see GpsdoModel::positionDeviationTrack()/
-// updatePositionDeviationTrack()). The most recently received point is
-// always in the center — older points shift around it again with each
-// new fix, instead of being plotted against a fixed reference point
-// (such as the Survey-In average).
+// the elevation rings above, but with its own distance meaning (see
+// GpsdoModel::positionDeviationTrack()/updatePositionDeviationTrack()).
+// The most recently received point is always in the center — older
+// points shift around it again with each new fix, instead of being
+// plotted against a fixed reference point (such as the Survey-In average).
+//
+// Ring scale (12-12-2026, replaced the original auto-scaling at Wilfred's
+// request): FIXED at 0.5m/1m/1.5m for the inner/middle/outer ring,
+// instead of scaling to the current spread of points. The auto-scaling
+// version always made the track fill the available rings regardless of
+// actual accuracy (a bad fix looked the same size on screen as a good
+// one) — with fixed rings, you instead SEE the Survey-In converge over
+// time as the track visibly shrinks from outside the 1.5m ring inward,
+// eventually clustering inside the 0.5m one.
 //
 // Constellation overlay ("star, line, star"): a small, real star catalog
 // (J2000 RA/Dec, from fixed-star reference tables) that is converted to
@@ -233,27 +241,29 @@ Item {
 
                     // --- position-deviation track (green), added on request 12-10-2026 --
                     // Reuses the same circles/center point as the elevation
-                    // rings above, but with its own auto-scaling distance
-                    // meaning: the most recently received point (from
+                    // rings above. The most recently received point (from
                     // gpsdoModel.positionDeviationTrack, see GpsdoModel.cpp
                     // for the ECEF->local-East/North conversion) is always
                     // in the center, with older points shifting around it
-                    // each time. Scale = largest distance in the current
-                    // buffer (with 5cm as a practical floor, see
-                    // kMinDeviationScaleM below) — so the circles "zoom in"
-                    // as Survey-In accuracy improves.
+                    // each time.
+                    //
+                    // Fixed ring distances (12-12-2026, replacing the
+                    // original auto-scaling at Wilfred's request):
+                    // 0.5m/1m/1.5m for the inner/middle/outer ring. The
+                    // auto-scaled version always stretched the rings to fit
+                    // the current spread, so a bad fix and a good fix looked
+                    // the same size on screen -- with a fixed scale you
+                    // instead watch the track visibly shrink inward (and
+                    // eventually sit inside the 0.5m ring) as Survey-In
+                    // accuracy improves. Points beyond 1.5m simply land
+                    // outside the outer ring instead of being auto-fitted.
                     var track = sky.devTrack || []
                     if (track.length > 0) {
-                        var kMinDeviationScaleM = 0.05
-                        var maxDist = kMinDeviationScaleM
-                        for (var td = 0; td < track.length; td++) {
-                            var dd = Math.sqrt(track[td].e * track[td].e + track[td].n * track[td].n)
-                            if (dd > maxDist) maxDist = dd
-                        }
-                        maxDist *= 1.15 // margin so the outermost point doesn't land exactly on the edge
+                        var kRingDistancesM = [0.5, 1.0, 1.5]
+                        var kRingScaleM = kRingDistancesM[kRingDistancesM.length - 1]
 
                         function devPixel(e, n) {
-                            var scale = R / maxDist
+                            var scale = R / kRingScaleM
                             return [cx + e * scale, cy - n * scale]
                         }
                         function fmtDist(m) {
@@ -261,15 +271,16 @@ Item {
                         }
 
                         // Labels at the same 3 non-zero elevation circles,
-                        // but with the deviation distance for THIS scale.
+                        // now showing the fixed ring distance instead of a
+                        // scale-dependent one.
                         ctx.fillStyle = "#6fcf6f"
                         ctx.font = (9 * page.uiScale) + "px monospace"
                         ctx.textAlign = "left"
-                        ;[1 / 3, 2 / 3, 1].forEach(function (frac) {
+                        ;[1 / 3, 2 / 3, 1].forEach(function (frac, idx) {
                             var rad = R * frac
                             var lx = cx + rad * Math.cos(Math.PI * 1.25)
                             var ly = cy + rad * Math.sin(Math.PI * 1.25)
-                            ctx.fillText(fmtDist(maxDist * frac), lx + 2 * page.uiScale, ly)
+                            ctx.fillText(fmtDist(kRingDistancesM[idx]), lx + 2 * page.uiScale, ly)
                         })
 
                         ctx.lineWidth = 1.2 * page.uiScale
