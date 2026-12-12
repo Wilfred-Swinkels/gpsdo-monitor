@@ -45,7 +45,14 @@ Window {
     readonly property color colTile2: "#242838"
     readonly property color colBorder: "#4a5066"
     readonly property color colInk: "#c9cedd"
-    readonly property color colInkDim: "#7d8296"
+    // Lightened 12-12-2026 (was #7d8296) at Wilfred's request — the dim
+    // label text (tile labels, page captions, zoom-toggle text, etc.) was
+    // hard to read against the dark tiles. Not changed to colInk's near-
+    // white or pure white: that would erase the two-tier text hierarchy
+    // this UI relies on everywhere (bright value text in colInk/colIce,
+    // dimmer label text in colInkDim) — this is a middle ground, markedly
+    // brighter than before while still visibly secondary.
+    readonly property color colInkDim: "#a8aec2"
     readonly property color colGold: "#f3714f"
     readonly property color colIce: "#80c8ec"
     readonly property color colLocked: "#22c25e"
