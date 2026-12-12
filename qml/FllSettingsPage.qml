@@ -65,7 +65,7 @@ Item {
 
             ParameterStepper {
                 width: parent.width
-                height: 68 * page.uiScale
+                height: 110 * page.uiScale
                 uiScale: page.uiScale
                 colTile: page.colTile; colBorder: page.colBorder
                 colInk: page.colInk; colInkDim: page.colInkDim; colIce: page.colIce
@@ -75,7 +75,7 @@ Item {
             }
             ParameterStepper {
                 width: parent.width
-                height: 68 * page.uiScale
+                height: 110 * page.uiScale
                 uiScale: page.uiScale
                 colTile: page.colTile; colBorder: page.colBorder
                 colInk: page.colInk; colInkDim: page.colInkDim; colIce: page.colIce
@@ -85,7 +85,7 @@ Item {
             }
             ParameterStepper {
                 width: parent.width
-                height: 68 * page.uiScale
+                height: 110 * page.uiScale
                 uiScale: page.uiScale
                 colTile: page.colTile; colBorder: page.colBorder
                 colInk: page.colInk; colInkDim: page.colInkDim; colIce: page.colIce
@@ -95,7 +95,7 @@ Item {
             }
             ParameterStepper {
                 width: parent.width
-                height: 68 * page.uiScale
+                height: 110 * page.uiScale
                 uiScale: page.uiScale
                 colTile: page.colTile; colBorder: page.colBorder
                 colInk: page.colInk; colInkDim: page.colInkDim; colIce: page.colIce

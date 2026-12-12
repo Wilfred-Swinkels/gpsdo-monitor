@@ -92,7 +92,7 @@ Rectangle {
                 ]
                 delegate: Rectangle {
                     width: (parent.width - 3 * parent.spacing) / 4
-                    height: 40 * root.uiScale
+                    height: 80 * root.uiScale
                     radius: 8 * root.uiScale
                     color: stepArea.pressed ? root.colIce : root.colTile
                     border.width: 2 * root.uiScale
@@ -103,7 +103,7 @@ Rectangle {
                         anchors.centerIn: parent
                         text: modelData.label
                         color: stepArea.pressed ? "#06232f" : root.colInk
-                        font.pixelSize: 11 * root.uiScale
+                        font.pixelSize: 18 * root.uiScale
                         font.bold: true
                     }
 
