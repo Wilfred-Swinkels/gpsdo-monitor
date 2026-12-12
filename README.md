@@ -58,6 +58,11 @@ cmake -B build
 cmake --build build
 ```
 
+Builds `Release` (`-O2`) by default — needed for smooth QML/Canvas rendering
+(skyplot, trend charts) on the Pi 3B+'s modest CPU. Pass
+`-DCMAKE_BUILD_TYPE=Debug` to `cmake -B build` instead if you're actually
+debugging and want unoptimized builds/full symbols.
+
 If `qt6-declarative-dev` doesn't exist under that name on your Raspberry Pi
 OS version: search with `apt search qt6 | grep -i quick` for the right
 package (often something like `qt6-quick-dev` or `qt6-declarative`).

@@ -1,6 +1,15 @@
 cmake_minimum_required(VERSION 3.16)
 project(gpsdo_monitor LANGUAGES CXX)
 
+# Default to a Release build (-O2/NDEBUG) when the caller doesn't specify
+# one -- CMake's own default is an unoptimized build (no -O flag at all),
+# which is noticeably sluggish for the QML/Canvas-heavy UI (skyplot, trend
+# charts) on a Pi 3B+. Override with -DCMAKE_BUILD_TYPE=Debug for actual
+# debugging.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
