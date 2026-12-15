@@ -282,6 +282,7 @@ Window {
     // --- Swipeable pages --------------------------------------------
     ListView {
         id: pagesList
+        objectName: "pagesList"
         anchors.top: headerRail.bottom
         anchors.left: parent.left
         anchors.right: parent.right

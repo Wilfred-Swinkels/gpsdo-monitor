@@ -76,6 +76,11 @@
 #include <QTextStream>
 #include <QDebug>
 #include <QTimer>
+#include <QQuickWindow>
+#include <QDir>
+#include <QImage>
+#include <functional>
+#include <memory>
 
 #include "FllLink.h"
 #include "GpsLink.h"
@@ -138,6 +143,9 @@ int main(int argc, char *argv[]) {
         "(18-08-2026, otherwise the trend fragments on every restart). Relative path = relative "
         "to the working directory (run.sh cd's to its own script directory, so in practice the "
         "repo root). File is created if it doesn't exist yet.", "path", "lamp_history.csv");
+    QCommandLineOption screenshotDirOpt("screenshot-dir",
+        "TEMPORARY (03-09-2026, for documentation): take a PNG screenshot of each of the 10 "
+        "pages and save them to this directory, then automatically quit the app.", "dir");
     parser.addOption(fllTxOpt);
     parser.addOption(fllRxOpt);
     parser.addOption(gpsOpt);
@@ -151,6 +159,7 @@ int main(int argc, char *argv[]) {
     parser.addOption(adcAddrOpt);
     parser.addOption(biteOpt);
     parser.addOption(lampHistoryOpt);
+    parser.addOption(screenshotDirOpt);
     parser.process(app);
 
     FllLink fllLink;
@@ -368,6 +377,56 @@ int main(int argc, char *argv[]) {
     if (engine.rootObjects().isEmpty()) {
         QTextStream(stderr) << "Could not load QML from " << mainQmlUrl.toString() << "\n";
         return -1;
+    }
+
+    // TEMPORARY (03-09-2026, for documentation): --screenshot-dir
+    // programmatically cycles through all 10 pages (via
+    // pagesList.currentIndex, see objectName in main.qml) and
+    // grabWindow()'s each page to a PNG. grabWindow() returns the RAW
+    // window buffer, so AFTER the 180° content rotation (physical-mounting
+    // compensation, see above in this file) — that's the mirror image of
+    // what a human sees on the actual (physically mounted upside-down)
+    // screen, so mirrored(true,true) (=rotate back 180°) below to get a
+    // normally-readable PNG again. Remove once the screenshots have been
+    // taken — not a permanent feature.
+    if (parser.isSet(screenshotDirOpt)) {
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        QObject *pagesList = window ? window->findChild<QObject *>(QStringLiteral("pagesList")) : nullptr;
+        if (!window || !pagesList) {
+            QTextStream(stderr) << "screenshot-dir: could not find the QQuickWindow or pagesList.\n";
+        } else {
+            const QString dir = parser.value(screenshotDirOpt);
+            QDir().mkpath(dir);
+            static const QStringList names = {
+                QStringLiteral("1_overview"), QStringLiteral("2_skyplot"),
+                QStringLiteral("3_fllstate"), QStringLiteral("4_gpsfix"),
+                QStringLiteral("5_chronoanalog"), QStringLiteral("6_chronodigital"),
+                QStringLiteral("7_acctrend"), QStringLiteral("8_lampaging"),
+                QStringLiteral("9_temptrend"), QStringLiteral("10_fllsettings")
+            };
+            auto index = std::make_shared<int>(0);
+            auto stepFn = std::make_shared<std::function<void()>>();
+            *stepFn = [=, &app]() {
+                if (*index >= names.size()) {
+                    QTextStream(stderr) << "screenshot-dir: done, " << names.size() << " pages saved.\n";
+                    QCoreApplication::quit();
+                    return;
+                }
+                pagesList->setProperty("currentIndex", *index);
+                QTimer::singleShot(900, &app, [=]() {
+                    QImage img = window->grabWindow();
+                    img = img.mirrored(true, true); // see explanation above
+                    const QString path = dir + QStringLiteral("/") + names[*index] + QStringLiteral(".png");
+                    if (!img.save(path))
+                        QTextStream(stderr) << "screenshot-dir: save failed: " << path << "\n";
+                    else
+                        QTextStream(stderr) << "screenshot-dir: saved " << path << "\n";
+                    ++(*index);
+                    (*stepFn)();
+                });
+            };
+            QTimer::singleShot(20000, &app, [=]() { (*stepFn)(); }); // wait for the initial render/data first (the FLL connection sometimes took >9s)
+        }
     }
 
     return app.exec();
