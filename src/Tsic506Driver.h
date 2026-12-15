@@ -216,6 +216,7 @@ private:
     // --- Packet-level state (2 bytes per complete measurement) ----------
     int m_packetIndex = 0;       // 0 = waiting for high-bits packet, 1 = waiting for low-bits packet
     quint8 m_highByte = 0;
+    quint32 m_packet1StrobeUs = 0; // Tstrobe of packet 1, used to find packet 2's start bit
 
     // Decision boundary relative to Tstrobe to classify a low phase as
     // "short" (=1)/"long" (=0). Empirically confirmed (18-08-2026, see doc
@@ -224,6 +225,12 @@ private:
     // either side. (Was originally 1.5, which sat right on top of the "0"
     // cluster instead of between them — see the bugfix explanation above.)
     static constexpr double kBitThresholdFactor = 1.0;
+    // A low phase longer than this is the pause between two measurements
+    // (seen 15-12-2026 on the new PCB: ~97ms low between frames), not a bit.
+    static constexpr quint32 kFrameGapUs = 1000;
+    // Packet 2's start bit must be within this fraction of packet 1's Tstrobe;
+    // other low pulses between the packets (seen: ~133us) are skipped.
+    static constexpr double kStartBitTolerance = 0.3;
 
     // pigpio watchdog: if there's no edge at all on the pin for this long,
     // pigpio calls the callback with level=2 ("timeout") — used to reset

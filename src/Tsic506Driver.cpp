@@ -182,7 +182,22 @@ void Tsic506Driver::handleEdge(int level, quint32 tick) {
 }
 
 void Tsic506Driver::handleLowPulse(quint32 lowDurationUs) {
+    // Resync on the pause between measurements: whatever came before is
+    // discarded and the next low pulse is packet 1's start bit.
+    if (lowDurationUs > kFrameGapUs) {
+        resetFrameState();
+        return;
+    }
+
     if (m_bitState == BitState::Idle) {
+        // Between packet 1 and 2: only a pulse about as long as packet 1's
+        // start bit can be packet 2's start bit; skip anything else.
+        if (m_packetIndex == 1) {
+            const double ref = static_cast<double>(m_packet1StrobeUs);
+            if (lowDurationUs < ref * (1.0 - kStartBitTolerance)
+                || lowDurationUs > ref * (1.0 + kStartBitTolerance))
+                return;
+        }
         // This is the low phase of the START bit of a new byte — that
         // duration is by definition the Tstrobe reference for the rest of
         // this byte (self-clocking, see doc comment in the .h).
@@ -230,6 +245,7 @@ void Tsic506Driver::onByteComplete(quint8 byteValue, bool parityOk) {
 
     if (m_packetIndex == 0) {
         m_highByte = byteValue;
+        m_packet1StrobeUs = m_strobeUs;
         m_packetIndex = 1;
         return;
     }
