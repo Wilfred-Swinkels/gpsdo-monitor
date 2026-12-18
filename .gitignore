@@ -31,3 +31,7 @@ docs/TSIC.PDF
 docs/efratom_model_frs_lamp_assembly_repair.pdf
 docs/u-blox5_protocol_specifications.pdf
 docs/u_blox_5_NMEA_UBX_Protocol_Specification.pdf
+
+# graphify knowledge-graph output (generated; see graphify-out/manual_links.json
+# for the hand-made links, kept locally next to it).
+graphify-out/
