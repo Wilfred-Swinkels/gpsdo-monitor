@@ -124,6 +124,10 @@ public:
     void setNegateThreshold(quint8 value);     // Nxx
     void setLockLimitThreshold(quint8 value);  // Lxx
     void setHoldoverThreshold(quint8 value);   // Hxx
+    // Wxx (added later, same rules as above): holdover wait -- the number of
+    // 16s samples spent in Holdover before the FLL gives up and goes to
+    // Unlocked (manual section 5.2.5).
+    void setHoldoverWait(quint8 value);        // Wxx
     void setFineCoarseThreshold(quint8 value); // Fxx
 
 signals:

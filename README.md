@@ -32,7 +32,7 @@ satellite tracking, and GPS Time Mode all verified on real hardware).
 The full UI is in place now: **10 QML screens** (LCARS-style, 720×720,
 swipeable) — Overview, Skyplot, FLL state, GPS fix, analog clock, digital
 clock, accuracy trend (Δf/f), lamp-aging trend, temperature trend, and FLL
-settings (on-screen N/L/H/F bench tuning).
+settings (on-screen N/L/H/W/F bench tuning).
 
 The TSic 506F temperature sensor (GPIO17) has been verified against real
 hardware, including recent fixes for false temperature-jump rejections from
@@ -288,7 +288,7 @@ git pull && cmake --build build && ./run.sh
 - `qml/TemperatureTrendPage.qml` — page 9: "Base plate" temperature trend
   (TSic 506F), same readout+zoom+chart pattern as AccuracyTrendPage.
 - `qml/FllSettingsPage.qml` — page 10: on-screen stepper tuning for the
-  VE2ZAZ's N/L/H/F bench-tuning parameters (manual section 4.4.4), via
+  VE2ZAZ's N/L/H/W/F bench-tuning parameters (manual section 4.4.4), via
   `GpsdoModel::requestFllParameters()`/`setFllXxx()`.
 - `qml/TrendChart.qml` — reusable Canvas trend chart (log-Y and linear-Y)
   with grid, axis labels and tap/drag tooltip.

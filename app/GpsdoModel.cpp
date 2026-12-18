@@ -65,7 +65,7 @@ void GpsdoModel::requestFllParameters() {
 }
 
 namespace {
-// Shared by the four setFllXxx() methods below — QML steppers drive these
+// Shared by the five setFllXxx() methods below — QML steppers drive these
 // with plain ints (no quint8 type in QML/JS), so an out-of-range value
 // needs clamping here before it reaches FllLink::sendParameterCommand()
 // (which would otherwise just silently refuse 0 without the UI finding out).
@@ -92,6 +92,13 @@ void GpsdoModel::setFllHoldoverThreshold(int value) {
     if (!m_fllLink)
         return;
     m_fllLink->setHoldoverThreshold(clampFllParamValue(value));
+    QTimer::singleShot(500, this, &GpsdoModel::requestFllParameters);
+}
+
+void GpsdoModel::setFllHoldoverWait(int value) {
+    if (!m_fllLink)
+        return;
+    m_fllLink->setHoldoverWait(clampFllParamValue(value));
     QTimer::singleShot(500, this, &GpsdoModel::requestFllParameters);
 }
 

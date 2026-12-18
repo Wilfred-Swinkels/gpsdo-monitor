@@ -124,6 +124,7 @@ void FllLink::sendParameterCommand(QChar letter, quint8 value) {
 void FllLink::setNegateThreshold(quint8 value) { sendParameterCommand(QLatin1Char('N'), value); }
 void FllLink::setLockLimitThreshold(quint8 value) { sendParameterCommand(QLatin1Char('L'), value); }
 void FllLink::setHoldoverThreshold(quint8 value) { sendParameterCommand(QLatin1Char('H'), value); }
+void FllLink::setHoldoverWait(quint8 value) { sendParameterCommand(QLatin1Char('W'), value); }
 void FllLink::setFineCoarseThreshold(quint8 value) { sendParameterCommand(QLatin1Char('F'), value); }
 
 void FllLink::sendGpioBytes(const QByteArray &bytes) {

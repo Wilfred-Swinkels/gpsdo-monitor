@@ -1,7 +1,7 @@
 import QtQuick 2.15
 
-// FllSettingsPage.qml — page 10: on-screen tuning for the VE2ZAZ's N/L/H/F
-// parameters (negate/lock-limit/holdover-limit/coarse-fine threshold) —
+// FllSettingsPage.qml — page 10: on-screen tuning for the VE2ZAZ's N/L/H/W/F
+// parameters (negate/lock-limit/holdover-limit/holdover-wait/coarse-fine) —
 // exactly the ones the manual says need empirical per-GPS/VCXO bench
 // tuning (section 4.4.4) and that FllLink's automatic acquisition logic
 // deliberately never touches on its own (see FllLink.h). Added 12-12-2026
@@ -42,8 +42,8 @@ Item {
 
         Column {
             anchors.fill: parent
-            anchors.margins: 14 * page.uiScale
-            spacing: 10 * page.uiScale
+            anchors.margins: 10 * page.uiScale
+            spacing: 6 * page.uiScale
 
             PageTitle {
                 width: parent.width
@@ -57,7 +57,7 @@ Item {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 text: gpsdoModel.hasFllParameters
-                      ? "Bench-tuning parameters (manual section 4.4.4) — change only with the real GPS/VCXO combination on the bench."
+                      ? "Bench-tuning parameters (manual 4.4.4) — change only on the bench with the real GPS/VCXO."
                       : "Requesting current parameters from the VE2ZAZ..."
                 color: page.colInkDim
                 font.pixelSize: 13 * page.uiScale
@@ -65,7 +65,7 @@ Item {
 
             ParameterStepper {
                 width: parent.width
-                height: 110 * page.uiScale
+                height: 100 * page.uiScale
                 uiScale: page.uiScale
                 colTile: page.colTile; colBorder: page.colBorder
                 colInk: page.colInk; colInkDim: page.colInkDim; colIce: page.colIce
@@ -75,7 +75,7 @@ Item {
             }
             ParameterStepper {
                 width: parent.width
-                height: 110 * page.uiScale
+                height: 100 * page.uiScale
                 uiScale: page.uiScale
                 colTile: page.colTile; colBorder: page.colBorder
                 colInk: page.colInk; colInkDim: page.colInkDim; colIce: page.colIce
@@ -85,7 +85,7 @@ Item {
             }
             ParameterStepper {
                 width: parent.width
-                height: 110 * page.uiScale
+                height: 100 * page.uiScale
                 uiScale: page.uiScale
                 colTile: page.colTile; colBorder: page.colBorder
                 colInk: page.colInk; colInkDim: page.colInkDim; colIce: page.colIce
@@ -95,7 +95,17 @@ Item {
             }
             ParameterStepper {
                 width: parent.width
-                height: 110 * page.uiScale
+                height: 100 * page.uiScale
+                uiScale: page.uiScale
+                colTile: page.colTile; colBorder: page.colBorder
+                colInk: page.colInk; colInkDim: page.colInkDim; colIce: page.colIce
+                label: "HOLDOVER WAIT (W)"
+                value: gpsdoModel.fllHoldoverWait
+                onStepped: gpsdoModel.setFllHoldoverWait(newValue)
+            }
+            ParameterStepper {
+                width: parent.width
+                height: 100 * page.uiScale
                 uiScale: page.uiScale
                 colTile: page.colTile; colBorder: page.colBorder
                 colInk: page.colInk; colInkDim: page.colInkDim; colIce: page.colIce

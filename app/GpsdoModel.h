@@ -52,14 +52,14 @@ class GpsdoModel : public QObject {
     Q_PROPERTY(QString alarmText READ alarmText NOTIFY fllChanged)
     Q_PROPERTY(QString rawFllLine READ rawFllLine NOTIFY rawFllLineChanged)
 
-    // --- FLL settings (N/L/H/F bench tuning, 12-12-2026) --------------------
-    // Exposes exactly the 4 parameters the manual calls out as needing
+    // --- FLL settings (N/L/H/W/F bench tuning, 12-12-2026) --------------------
+    // Exposes exactly the 5 parameters the manual calls out as needing
     // empirical per-GPS/VCXO tuning (section 4.4.4, see FllLink.h) via a
     // dedicated touchscreen settings page — deliberately NOT exposing S/M
     // (already managed automatically by FllLink's acquisition logic) or O/X
     // (10MHz output mode / VCXO slope sign: getting either wrong risks
     // disabling the output or inverting the control-loop direction, a
-    // different risk category than the other four). Unlike the FllStatus-
+    // different risk category than the other five). Unlike the FllStatus-
     // backed properties above, the VE2ZAZ does NOT report these on its own
     // 16s cadence — only in direct response to a "P" request — so
     // hasFllParameters() stays false until requestFllParameters() has been
@@ -68,6 +68,7 @@ class GpsdoModel : public QObject {
     Q_PROPERTY(int fllNegateThreshold READ fllNegateThreshold NOTIFY fllParametersChanged)
     Q_PROPERTY(int fllLockLimitThreshold READ fllLockLimitThreshold NOTIFY fllParametersChanged)
     Q_PROPERTY(int fllHoldoverThreshold READ fllHoldoverThreshold NOTIFY fllParametersChanged)
+    Q_PROPERTY(int fllHoldoverWait READ fllHoldoverWait NOTIFY fllParametersChanged)
     Q_PROPERTY(int fllFineCoarseThreshold READ fllFineCoarseThreshold NOTIFY fllParametersChanged)
 
     // --- NEO-M8P / GpsLink -------------------------------------------------
@@ -200,8 +201,8 @@ public:
     // needed.
     Q_INVOKABLE void requestFllParameters();
 
-    // Set one of the 4 bench-tuning parameters (see the Q_PROPERTY block
-    // above for why only these 4 and not S/M/O/X). Values are clamped to
+    // Set one of the 5 bench-tuning parameters (see the Q_PROPERTY block
+    // above for why only these 5 and not S/M/O/X). Values are clamped to
     // 1-255 here — QML steppers pass plain ints with no built-in range
     // limit, and FllLink::sendParameterCommand() would otherwise silently
     // refuse an out-of-range/zero value without the UI ever finding out.
@@ -211,6 +212,7 @@ public:
     Q_INVOKABLE void setFllNegateThreshold(int value);
     Q_INVOKABLE void setFllLockLimitThreshold(int value);
     Q_INVOKABLE void setFllHoldoverThreshold(int value);
+    Q_INVOKABLE void setFllHoldoverWait(int value);
     Q_INVOKABLE void setFllFineCoarseThreshold(int value);
 
     // Persistence for lampHistory (18-08-2026, following Wilfred's valid
@@ -243,6 +245,7 @@ public:
     int fllNegateThreshold() const { return m_fllParameters.negateThreshold; }
     int fllLockLimitThreshold() const { return m_fllParameters.lockLimitThreshold; }
     int fllHoldoverThreshold() const { return m_fllParameters.holdoverThreshold; }
+    int fllHoldoverWait() const { return m_fllParameters.holdoverWait; }
     int fllFineCoarseThreshold() const { return m_fllParameters.fineCoarseThreshold; }
 
     bool hasGpsData() const { return m_gpsFix.valid; }

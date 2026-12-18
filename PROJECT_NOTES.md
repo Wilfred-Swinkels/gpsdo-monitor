@@ -126,7 +126,7 @@ as of the last session (verify with `gpsdo_test_cli --adc /dev/i2c-1` /
   ~160s/cycle) for fast first lock. Once 5 consecutive "L" cycles seen
   (~80s) → switch to M01 (Sample Voting) + S=0x0200 (512 samples) for
   best long-term accuracy (both are the manual's own recommended
-  values). N/L/H/F parameters (negate/lock-limit/holdover-limit/
+  values). N/L/H/W/F parameters (negate/lock-limit/holdover-limit/holdover-wait/
   coarse-fine threshold) deliberately left untouched — manual says
   these need empirical per-GPS/VCXO bench tuning (section 4.4.4).
 - Δf/f accuracy resolution: 6.25e-9 per `accumFreqDiff` step.
@@ -347,6 +347,14 @@ validated against real hardware.
   CMake's own default when `CMAKE_BUILD_TYPE` is never set) — switched the
   default to `Release`, which Wilfred confirmed made the QML/Canvas UI
   noticeably faster on the Pi 3B+.
+- **2026-12-18:** Added W (holdover wait, manual section 5.2.5) as a fifth
+  stepper on the FLL settings page (`FllLink::setHoldoverWait()`,
+  `GpsdoModel::fllHoldoverWait`/`setFllHoldoverWait()`). W counts 16s
+  samples spent in Holdover; once it reaches W the FLL leaves holdover for
+  Unlocked, so it sets how long the oscillator rides on the last DAC value
+  after GPS is lost. Same rules as N/L/H/F: only ever changed by an explicit
+  tap. The page's stepper rows shrank from 110 to 100 px (and margins/
+  spacing slightly) so five rows fit between header and footer.
 
 ## Future plans
 
@@ -475,7 +483,7 @@ none of the above is implemented yet.
    tiles.
 6. TSic parity-bit polarity assumption not explicitly edge-case tested
    (implicitly supported by the threshold fix, not proven).
-7. FLL's N/L/H/F tuning parameters (negate/lock-limit/holdover-limit/
+7. FLL's N/L/H/W/F tuning parameters (negate/lock-limit/holdover-limit/holdover-wait/
    coarse-fine threshold) left at factory defaults — manual requires
    empirical per-GPS/VCXO bench tuning; not yet done.
 8. LCARS fonts (Antonio/Oswald/Ubuntu Mono) not yet bundled locally on
