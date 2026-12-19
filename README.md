@@ -21,6 +21,9 @@ full project overview (Claude Project "GPSDRBO") and in
 <td><img src="docs/screenshots/fll-state.png" width="360" alt="FLL-state screen"><br><sub>FLL state — VE2ZAZ status fields</sub></td>
 <td><img src="docs/screenshots/gps-fix.png" width="360" alt="GPS-fix screen"><br><sub>GPS fix — all satellites as columns</sub></td>
 </tr>
+<tr>
+<td><img src="docs/screenshots/fll-settings.png" width="360" alt="FLL settings screen"><br><sub>FLL settings — bench-tuning steppers for N/L/H/W/F</sub></td>
+</tr>
 </table>
 
 ## Status
