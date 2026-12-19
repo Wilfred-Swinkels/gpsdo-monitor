@@ -49,6 +49,181 @@ placeholder ("—") for now.
 Recently added: 180° screen rotation and a manual alarm-latch reset (tap
 function on the FLL-state page).
 
+## Installation, step by step (fresh Debian on the Pi)
+
+This is the complete path from a freshly installed OS to the running
+dashboard. It is what the reference Pi runs: Raspberry Pi 3B+, 64-bit
+Debian 13 "trixie" (Raspberry Pi OS Lite works the same), **no desktop**
+(boots to `multi-user.target`), a user with `sudo`, and network access.
+Installing the OS itself is not covered. The steps are also valid on
+Debian 12 "bookworm". A Pi 5 will **not** work (pigpio, see below).
+
+Pins used on the Pi header (BCM numbering):
+
+| Function | Pin |
+|---|---|
+| FLL serial link to the PIC18F2220 (bit-bang, 4800 8N1) | GPIO5 = Pi TX, GPIO6 = Pi RX |
+| u-blox GNSS module (UART, `/dev/serial0`) | GPIO14 = TX, GPIO15 = RX |
+| 1PPS from the GNSS module | GPIO13 |
+| TSic 506F temperature sensor (ZACwire) | GPIO17 |
+| BITE lock detect | GPIO27 |
+| MCP3426 ADC (I²C, `/dev/i2c-1`) | GPIO2 = SDA, GPIO3 = SCL |
+
+**1. Update the system and install the packages**
+
+```sh
+sudo apt update && sudo apt full-upgrade -y
+sudo apt install -y git build-essential cmake \
+    qt6-base-dev qt6-declarative-dev qt6-serialport-dev \
+    qml6-module-qtquick qml6-module-qtquick-window \
+    libgl1-mesa-dri libgbm1 libegl1 libinput10 fonts-dejavu-core
+```
+
+The Qt `-dev` packages, CMake and the compiler are for building; the rest is
+what the UI needs at run time: the `eglfs` screen driver comes with Qt itself
+(`libqt6opengl6`), Mesa/GBM/EGL draw on the screen without a desktop,
+`libinput` handles the touchscreen and DejaVu provides the monospace font.
+Most of these are already present on Raspberry Pi OS; installing them again
+does no harm.
+
+**2. Switch on the hardware interfaces**
+
+Add these lines at the bottom of `/boot/firmware/config.txt` (under `[all]`),
+keeping the existing `dtoverlay=vc4-kms-v3d` that is there by default —
+the display needs KMS:
+
+```
+enable_uart=1
+dtoverlay=disable-bt
+dtparam=i2c_arm=on
+dtoverlay=pps-gpio,gpiopin=13
+```
+
+`disable-bt` turns Bluetooth off so the GNSS module gets the full hardware
+UART (`/dev/serial0` then points at `ttyAMA0`). The `pps-gpio` line creates
+`/dev/pps0` from the 1PPS signal; it is only needed if you use the optional
+chrony step 9.
+
+Then make sure the login console is not on the serial port: in
+`/boot/firmware/cmdline.txt` remove any `console=serial0,115200` or
+`console=ttyAMA0,115200` (keep `console=tty1`), and load the I²C driver:
+
+```sh
+echo i2c-dev | sudo tee -a /etc/modules
+sudo systemctl disable --now serial-getty@ttyAMA0.service
+sudo reboot
+```
+
+On Raspberry Pi OS the same can be done with `sudo raspi-config nonint
+do_serial_hw 0`, `do_serial_cons 1` and `do_i2c 0` (plus the
+`disable-bt` and `pps-gpio` lines above, which `raspi-config` does not add).
+
+After the reboot check the devices:
+
+```sh
+ls -l /dev/serial0 /dev/i2c-1 /dev/pps0     # pps0 only with the pps-gpio line
+```
+
+**3. (Optional) group membership for running without root**
+
+The service runs as root and needs none of this. To run `gpsdo_test_cli`
+or the app by hand as a normal user (the GPIO-based parts, `--tsic`,
+`--bite` and `--fll-gpio-*`, always need `sudo`), add yourself to the device
+groups and log in again:
+
+```sh
+sudo usermod -aG dialout,i2c,gpio,video,render,input "$USER"
+```
+
+**4. Build pigpio (once)**
+
+pigpio is built from source on the reference Pi (there is no usable apt
+package there) — the commands and the reason are under "Building" below.
+Then
+make sure the `pigpiod` daemon is not running (the app talks to the GPIO
+hardware itself and the two clash):
+
+```sh
+sudo systemctl disable --now pigpiod 2>/dev/null || true
+```
+
+**5. Get and build the project**
+
+```sh
+git clone https://github.com/Wilfred-Swinkels/gpsdo-monitor.git
+cd gpsdo-monitor
+cmake -B build
+cmake --build build
+```
+
+The first build on a Pi 3B+ takes a few minutes. The QML files are loaded
+from the source folder at run time, so keep the clone where it is.
+
+**6. Check the hardware with the smoke test (service not yet running)**
+
+```sh
+sudo ./build/gpsdo_test_cli --fll-gpio-tx 5 --fll-gpio-rx 6
+./build/gpsdo_test_cli --gps /dev/serial0
+./build/gpsdo_test_cli --adc /dev/i2c-1          # only once the ADC is wired
+sudo ./build/gpsdo_test_cli --tsic 17
+sudo ./build/gpsdo_test_cli --bite 27
+```
+
+**7. Install the service so the dashboard starts at boot**
+
+`systemd/gpsdo-monitor.service` assumes the user `wilfred` and the clone in
+`/home/wilfred/gpsdo-monitor`. If yours differs, adjust it while copying
+(the user's home directory is also where the saved GNSS Time-Mode position
+ends up):
+
+```sh
+sudo cp systemd/gpsdo-monitor.service /etc/systemd/system/
+sudo sed -i "s#/home/wilfred#$HOME#g" /etc/systemd/system/gpsdo-monitor.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now gpsdo-monitor.service
+systemctl status gpsdo-monitor
+```
+
+Run the `sed` line as the normal user who owns the clone (not in a root
+shell), so that `$HOME` is the right directory; skip it if you use `wilfred`.
+
+**8. The Pi must boot to the text console**
+
+No desktop: `systemctl get-default` should say `multi-user.target`
+(`sudo systemctl set-default multi-user.target` if not). The service draws
+straight onto the display via KMS/DRM (`eglfs`), and a running desktop
+session would hold the same display.
+
+**9. (Optional) discipline the Pi's own clock with the 1PPS signal**
+
+This is independent of the dashboard. The reference Pi also uses the 1PPS
+line as a chrony reference clock and serves time to the local network:
+
+```sh
+sudo apt install -y chrony pps-tools
+sudo tee /etc/chrony/conf.d/gpsdo-pps.conf <<'EOF'
+refclock PPS /dev/pps0 refid PPS precision 1e-7 poll 4
+allow 192.168.0.0/24
+EOF
+sudo systemctl restart chrony
+chronyc sources -v        # the PPS line should become "#*" after a few minutes
+```
+
+Change or drop the `allow` line to match your own network. chrony still
+needs a normal NTP source (the default Debian pool) to number the seconds;
+the PPS only makes the second boundaries exact.
+
+**Keeping it healthy**
+
+* Update the software with `git pull`, `cmake --build build` and
+  `sudo systemctl restart gpsdo-monitor` (QML-only changes need no rebuild).
+* Treat the SD card as fragile: after any power incident run
+  `sudo dpkg -V` — it lists system files whose checksum no longer matches
+  (a corrupted library makes every program crash at start-up).
+* Make a full image of the SD card after every major system change, with the
+  service stopped: `sudo dd if=/dev/mmcblk0 bs=4M status=none | gzip` over SSH
+  to another machine, and keep the checksum next to it.
+
 ## Building (on the Raspberry Pi)
 
 Requires: Qt6 (Core + SerialPort + Quick), CMake ≥ 3.16, a C++17 compiler,
