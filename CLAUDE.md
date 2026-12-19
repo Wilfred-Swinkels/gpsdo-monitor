@@ -104,8 +104,8 @@ Hardware status (see README.md "Status" for the current, most detailed
 picture): FllLink, GpsLink, Tsic506Driver, and BiteLockDriver are all
 hardware-verified (Tsic506Driver including baseline-stuck recovery and
 false temperature-jump rejection from bursted signals). Mcp3426Adc is
-implemented but **not yet wired** (PCB in progress) — the lamp/xtal
-voltage tiles are placeholders until then.
+implemented and on the HAT but **not yet validated against real hardware** —
+the lamp/xtal voltage tiles are placeholders until then.
 
 ## Notes
 

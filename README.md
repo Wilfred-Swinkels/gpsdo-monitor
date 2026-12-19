@@ -42,9 +42,9 @@ hardware, including recent fixes for false temperature-jump rejections from
 bursted signals and automatic recovery from a stuck baseline. The BITE
 lock-detect driver (GPIO27, Efratom LPRO-101 J1 pin 6, "Atomic
 lock"/"Warm-up") is done but **not yet empirically tested against real
-hardware**. The I2C ADC driver (MCP3426) is ready but not yet wired up —
-Wilfred still has to make the PCB — so the lamp/xtal voltage on screen is a
-placeholder ("—") for now.
+hardware**. The I2C ADC driver (MCP3426) is ready and its hardware is on the HAT, but it
+has **not yet been validated against real hardware**, so the lamp/xtal
+voltage on screen is a placeholder ("—") for now.
 
 Recently added: 180° screen rotation and a manual alarm-latch reset (tap
 function on the FLL-state page).
@@ -410,7 +410,7 @@ git pull && cmake --build build && ./run.sh
   Mode) for `TimeModeSupervisor`.
 - `src/Mcp3426Adc.h` / `src/Mcp3426Adc.cpp` — I2C driver for the MCP3426
   ADC (lamp/xtal voltage of the LPRO-101), with stale-data detection. Not
-  yet wired up.
+  yet validated against real hardware.
 - `src/Tsic506Driver.h` / `src/Tsic506Driver.cpp` — ZACwire driver (via
   pigpio, GPIO edge interrupts) for the IST AG TSic 506F temperature sensor
   (GPIO17), meant to correlate Δf/f drift with ambient temperature near the
