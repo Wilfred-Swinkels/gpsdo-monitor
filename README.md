@@ -220,6 +220,12 @@ the PPS only makes the second boundaries exact.
 * Treat the SD card as fragile: after any power incident run
   `sudo dpkg -V` — it lists system files whose checksum no longer matches
   (a corrupted library makes every program crash at start-up).
+* A small weekly file backup (boot/system config, chrony config, service
+  unit, saved GNSS position, `lamp_history.csv`, package list and a
+  `dpkg -V` check — no passwords) is made from the PC by
+  `scripts/backup-pi-files.ps1`; it pulls the files over SSH and stores a
+  checked `.tar.gz` on the NAS, keeping the last 12. The header of the
+  script has the one-time command to schedule it weekly in Windows.
 * Make a full image of the SD card after every major system change, with the
   service stopped: `sudo dd if=/dev/mmcblk0 bs=4M status=none | gzip` over SSH
   to another machine, and keep the checksum next to it.
