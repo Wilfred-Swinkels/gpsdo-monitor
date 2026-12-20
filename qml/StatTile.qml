@@ -22,6 +22,10 @@ Rectangle {
     property string label: ""
     property var value: "—"
     property real uiScale: 1.0
+    // Value text size (before uiScale). The value shrinks automatically
+    // (Text.Fit, down to minimumPixelSize) instead of being cut off if it
+    // does not fit the tile width — used by the narrow tiles on the Overview.
+    property real valuePixelSize: 30
 
     property color colTile: "#1b1e29"
     property color colBorder: "#4a5066"
@@ -62,7 +66,9 @@ Rectangle {
         verticalAlignment: Text.AlignVCenter
         text: tile.value.toString()
         color: tile.colInk
-        font.pixelSize: 30 * tile.uiScale
+        font.pixelSize: tile.valuePixelSize * tile.uiScale
+        fontSizeMode: Text.Fit
+        minimumPixelSize: 12 * tile.uiScale
         font.bold: true
         elide: Text.ElideRight
     }

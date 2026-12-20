@@ -10,8 +10,9 @@ import QtQuick 2.15
 // earlier in the HTML mockup/project brief (screen 1 "Overview"): lamp
 // voltage, xtal voltage, sats used, SNR sats, RB LOCK (BITE lock detect,
 // which replaced the original fix-type tile — decided 2026-08-17), DAC
-// value. Plus (2026-08-18) a 7th, full-width tile "Base plate" (TSic 506F
-// temperature) in a 4th row.
+// value. Plus (2026-08-18) a 7th tile "Base plate" (TSic 506F temperature)
+// in a 4th row. Since 2026-12-20 that tile is narrow (just wide enough for
+// "100.0°C") and the GPS position in degrees/minutes/seconds sits next to it.
 //
 // `uiScale` comes from main.qml (actual screen width / 720) — all
 // dimensions below are multiplied by it so the page still looks
@@ -25,6 +26,20 @@ Item {
     id: page
 
     property real uiScale: 1.0
+
+    // Decimal degrees -> "52°22′12.3″N". `pos`/`neg` are the hemisphere
+    // letters for positive/negative values (N/S for latitude, E/W for
+    // longitude). Seconds are rounded to 0.1″ with the carry handled, so
+    // we never show "60.0″".
+    function dms(deg, pos, neg) {
+        var hemi = deg < 0 ? neg : pos
+        var tenths = Math.round(Math.abs(deg) * 36000)   // units of 0.1″
+        var d = Math.floor(tenths / 36000)
+        var m = Math.floor((tenths % 36000) / 600)
+        var s = (tenths % 600) / 10
+        return d + "°" + (m < 10 ? "0" : "") + m + "′"
+               + (s < 10 ? "0" : "") + s.toFixed(1) + "″" + hemi
+    }
 
     // Colors, passed in from main.qml.
     property color colBg: "#000000"
@@ -326,15 +341,19 @@ Item {
             }
 
             // --- "Base plate" temperature (TSic 506F, GPIO17) ------------------
-            // Full width, own row at the bottom of the grid — title
-            // explicitly in English ("Base plate"), value including the
-            // degree symbol + "C", exactly as agreed 2026-08-18.
+            // Own row at the bottom of the grid, but only as wide as needed
+            // (2026-12-20, was full width): room for "100.0°C" (3 digits, the
+            // decimal point, degree sign and C) at the normal value size;
+            // StatTile shrinks the text further if it ever would not fit.
+            // Title explicitly in English ("Base plate"), value including
+            // the degree symbol + "C", exactly as agreed 2026-08-18.
             // gpsdoModel.tempText() already contains the "°C" formatting
             // (see GpsdoModel::tempText()), so just pass it through here.
             StatTile {
+                id: tempTile
                 x: 0
                 y: 3 * (grid.tileHeight + grid.tileSpacing)
-                width: grid.width
+                width: 175 * page.uiScale
                 height: grid.tileHeight
                 uiScale: page.uiScale
                 colTile: page.colTile
@@ -343,6 +362,28 @@ Item {
                 colInk: page.colInk
                 label: "Base plate"
                 value: gpsdoModel.tempText
+            }
+
+            // --- GPS position, degrees/minutes/seconds (2026-12-20) ----------
+            // Next to the base-plate tile, filling the rest of the row, on
+            // one line: 52°22′12.3″N  4°53′30.1″E. "—" until the module
+            // reports a position (NAV-POSLLH).
+            StatTile {
+                x: tempTile.width + grid.tileSpacing
+                y: 3 * (grid.tileHeight + grid.tileSpacing)
+                width: grid.width - tempTile.width - grid.tileSpacing
+                height: grid.tileHeight
+                uiScale: page.uiScale
+                colTile: page.colTile
+                colBorder: page.colBorder
+                colInkDim: page.colInkDim
+                colInk: page.colInk
+                label: "POSITION"
+                valuePixelSize: 26
+                value: gpsdoModel.hasGpsPosition
+                       ? page.dms(gpsdoModel.gpsLatitude, "N", "S") + "  "
+                         + page.dms(gpsdoModel.gpsLongitude, "E", "W")
+                       : "—"
             }
         }
     }

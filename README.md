@@ -14,7 +14,7 @@ full project overview (Claude Project "GPSDRBO") and in
 
 <table>
 <tr>
-<td><img src="docs/screenshots/overview.png" width="360" alt="Overview screen"><br><sub>Overview — lock status, Δf/f, GPS grid</sub></td>
+<td><img src="docs/screenshots/overview.png" width="360" alt="Overview screen"><br><sub>Overview — lock status, Δf/f, GPS grid, base-plate temperature and position (example coordinate)</sub></td>
 <td><img src="docs/screenshots/skyplot.png" width="360" alt="Skyplot screen"><br><sub>Skyplot — satellites + position-deviation track</sub></td>
 </tr>
 <tr>
