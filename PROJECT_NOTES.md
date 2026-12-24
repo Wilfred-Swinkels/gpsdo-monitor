@@ -527,9 +527,9 @@ none of the above is implemented yet.
 | kTsicQuietMarginS | 150 ms |
 | kTsicListenTimeoutMs | 400 ms |
 | GPS Survey-In defaults | min duration 86400s (24h), accuracy 2.0m, displacement threshold 5.0m |
-| GPS module (real HW) | LEA-5T, SW 6.02 (36023), HW 00040005, ext 5.00 (28483) |
+| GPS module (real HW) | NEO-M8P-2, SW EXT CORE 3.01 (db0c89), HW 00080000, FW HPG 1.40REF, PROTVER 20.30 |
 | Screen | 480×480px (UI designed at 720×720, scaled), physically rotated 180° |
-| Live Pi | hostname `gpsdo`, IP 192.168.0.241, kernel `6.18.39+rpt-rpi-v8` aarch64 |
+| Live Pi | hostname `gpsdo`, IP 192.168.0.159 (wired, static) and 192.168.0.241 (Wi-Fi, DHCP), kernel `6.18.39+rpt-rpi-v8` aarch64 |
 
 ## External doc pointers
 
