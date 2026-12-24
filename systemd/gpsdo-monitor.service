@@ -21,7 +21,7 @@
 # TimeModeSupervisor.h) still ends up under Wilfred's own home directory --
 # QStandardPaths::AppDataLocation just reads $HOME, regardless of the
 # actual UID the process runs as.
-Description=GPSDO Monitor UI (720x720 touchscreen dashboard)
+Description=GPSDO Monitor UI (480x480 touchscreen dashboard)
 After=multi-user.target
 Wants=multi-user.target
 

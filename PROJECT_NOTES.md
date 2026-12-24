@@ -18,7 +18,7 @@ Supplements README.md/CLAUDE.md; skip anything already covered there.
 
 **System identity:** Efratom LPRO-101 rubidium 10MHz standard,
 GPS-disciplined via a VE2ZAZ FLL controller, read out (never controlled)
-by a Raspberry Pi 3B+ + 720×720 touchscreen.
+by a Raspberry Pi 3B+ + 480×480 touchscreen.
 
 **Base hardware choices (from the original 2026-08-13 project brief):**
 - Raspberry Pi 3B+ deliberately chosen over a Zero 2 W: native USB ports
@@ -27,6 +27,9 @@ by a Raspberry Pi 3B+ + 720×720 touchscreen.
   Video over HDMI (Pi→board); power+touch over a single USB-C cable
   (board→Pi USB port) — that one cable both powers the board and carries
   touch-HID data, no separate touch connector on this board.
+  The panel is **480×480** (square, ≈4"): 480×480 at 18.9 MHz pixel clock
+  is the only mode in its EDID (read on the Pi, 2026-12-24). Earlier notes
+  said 720×720; that is only the grid the UI is designed on.
 - USB budget: 3 of the Pi 3B+'s 4 ports used (touch/screen, GPS adapter,
   FLL adapter) — no hub required.
 - GPS and FLL controller both connect via USB-TTL adapters rather than
@@ -525,7 +528,7 @@ none of the above is implemented yet.
 | kTsicListenTimeoutMs | 400 ms |
 | GPS Survey-In defaults | min duration 86400s (24h), accuracy 2.0m, displacement threshold 5.0m |
 | GPS module (real HW) | LEA-5T, SW 6.02 (36023), HW 00040005, ext 5.00 (28483) |
-| Screen | 720×720px, physically rotated 180° |
+| Screen | 480×480px (UI designed at 720×720, scaled), physically rotated 180° |
 | Live Pi | hostname `gpsdo`, IP 192.168.0.241, kernel `6.18.39+rpt-rpi-v8` aarch64 |
 
 ## External doc pointers

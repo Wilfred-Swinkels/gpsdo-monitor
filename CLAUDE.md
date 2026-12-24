@@ -5,8 +5,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Project
 
 GPS-disciplined rubidium (Efratom LPRO-101) 10MHz frequency standard —
-monitoring/logging dashboard for a Raspberry Pi 3B+ with a 720×720
-touchscreen. This app only reads/visualizes; it does **not** control the
+monitoring/logging dashboard for a Raspberry Pi 3B+ with a 480×480
+touchscreen (the UI is drawn on a 720×720 grid and scaled by `uiScale`,
+see `qml/main.qml`). This app only reads/visualizes; it does **not** control the
 FLL loop itself. See `PROJECT_NOTES.md` for hardware wiring/rationale,
 protocol reference details (FLL, UBX, ZACwire), decision history, and
 open TODOs not captured in this file or README.md. Further UI design

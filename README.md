@@ -1,7 +1,7 @@
 # GPSDO Monitor
 
 GPS-disciplined rubidium (Efratom LPRO-101) 10MHz frequency standard —
-monitoring/logging dashboard on a Raspberry Pi 3B+ with a 720×720
+monitoring/logging dashboard on a Raspberry Pi 3B+ with a 480×480
 touchscreen. Pure readout/visualization, no control of the FLL loop itself.
 
 Background, protocol details, hardware choices and the UI design live in the
@@ -32,7 +32,7 @@ The serial link to the VE2ZAZ FLL controller has been verified against real
 hardware. The UBX link has been converted from the LEA-5T to the u-blox
 NEO-M8P-2 and confirmed working against the real module (Survey-In,
 satellite tracking, and GPS Time Mode all verified on real hardware).
-The full UI is in place now: **10 QML screens** (LCARS-style, 720×720,
+The full UI is in place now: **10 QML screens** (LCARS-style, 480×480,
 swipeable) — Overview, Skyplot, FLL state, GPS fix, analog clock, digital
 clock, accuracy trend (Δf/f), lamp-aging trend, temperature trend, and FLL
 settings (on-screen N/L/H/W/F bench tuning).
@@ -296,7 +296,7 @@ QT_QPA_PLATFORM=eglfs QT_QPA_EGLFS_HIDECURSOR=1 ./build/gpsdo_app \
     --fll-gpio-tx 5 --fll-gpio-rx 6 --gps /dev/serial0 --tsic 17 --adc /dev/i2c-1 --bite 27
 ```
 
-Opens a 720×720 window with the swipeable 10-page UI: Overview (lock status
+Fills the 480×480 screen with the swipeable 10-page UI: Overview (lock status
 LOCKED/UNLOCKED/HOLDOVER/DISABLED with LCARS color coding, Δf/f accuracy,
 DAC value, 2×3 GPS grid), Skyplot, FLL state, GPS fix, analog clock, digital
 clock, accuracy trend (Δf/f), lamp-aging trend, temperature trend, and FLL

@@ -1,4 +1,4 @@
-// main.cpp — the real QML app (LCARS-style Overview screen, 720x720).
+// main.cpp — the real QML app (LCARS-style Overview screen, 480x480).
 //
 // Loads QML directly from disk (QUrl::fromLocalFile), not via the Qt
 // Resource System — deliberate, for two reasons: (1) no dependency on
