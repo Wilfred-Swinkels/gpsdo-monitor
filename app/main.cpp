@@ -51,14 +51,16 @@
 // don't want to do extra CLI handling, this has to happen automatically
 // when the program starts"). As soon as --gps is given and the port opens,
 // TimeModeSupervisor handles this itself on EVERY app start:
-//   - Module still Disabled?           -> starts a Survey-In.
+//   - Module Disabled (lost power)?    -> if a position from a full
+//     Survey-In is saved: checks it against a fresh fix (2 minutes, up to
+//     30 if in doubt) and restores Fixed Mode; otherwise starts a Survey-In.
 //   - Survey-In already running?       -> leaves it alone.
 //   - Module already Fixed?            -> briefly goes back to a plain 3D
 //     fix, verifies position against the previously saved reference; no
 //     (relevant) deviation -> Fixed Mode restored immediately; deviation
 //     found -> automatically starts a fresh Survey-In.
 // So on EVERY restart while the module is already Fixed, this costs a
-// brief Time Mode interruption (typically a few tens of seconds) — a
+// brief Time Mode interruption (typically 2 minutes) — a
 // deliberate trade-off, accepted by Wilfred, against staying completely
 // idle. --survey-in-min-duration-s/--survey-in-accuracy-m/--verify-position-
 // threshold-m remain optional tuning flags with sensible defaults (24h/
@@ -335,7 +337,8 @@ int main(int argc, char *argv[]) {
 
                 // Always active, no CLI flag needed — see the explanation
                 // at the top of this file.
-                timeModeSupervisor.begin(minDurationS, varLimitMm2, thresholdM);
+                timeModeSupervisor.begin(minDurationS, varLimitMm2, thresholdM,
+                                          !parser.isSet(resetSurveyInOpt));
                 QTextStream(stderr) << "GPS Time Mode: automatic Survey-In/Fixed verification REQUESTED "
                                         "(min " << minDurationS << "s, target accuracy " << accuracyM
                                      << "m, move threshold " << thresholdM << "m) — waiting for the "

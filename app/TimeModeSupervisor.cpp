@@ -7,12 +7,12 @@
 #include <QStandardPaths>
 #include <QTextStream>
 
+#include <algorithm>
 #include <cmath>
 
 TimeModeSupervisor::TimeModeSupervisor(GpsLink *gpsLink, QObject *parent)
     : QObject(parent), m_gpsLink(gpsLink) {
     m_verifyTimeout.setSingleShot(true);
-    m_verifyTimeout.setInterval(kVerifyTimeoutMs);
     connect(&m_verifyTimeout, &QTimer::timeout, this, &TimeModeSupervisor::onVerifyTimeout);
 
     connect(m_gpsLink, &GpsLink::timeModeReported, this, &TimeModeSupervisor::onTimeModeReported);
@@ -21,7 +21,9 @@ TimeModeSupervisor::TimeModeSupervisor(GpsLink *gpsLink, QObject *parent)
     connect(m_gpsLink, &GpsLink::ackReceived, this, &TimeModeSupervisor::onAckReceived);
 }
 
-void TimeModeSupervisor::begin(quint32 minDurationSeconds, quint32 varLimitMm2, double moveThresholdMeters) {
+void TimeModeSupervisor::begin(quint32 minDurationSeconds, quint32 varLimitMm2, double moveThresholdMeters,
+                               bool restoreSaved) {
+    m_restoreSaved = restoreSaved;
     m_minDurationSeconds = minDurationSeconds;
     m_varLimitMm2 = varLimitMm2;
     m_moveThresholdMeters = moveThresholdMeters;
@@ -37,128 +39,163 @@ void TimeModeSupervisor::begin(quint32 minDurationSeconds, quint32 varLimitMm2, 
 }
 
 void TimeModeSupervisor::onTimeModeReported(quint8 timeMode) {
-    if (timeMode != 2) // only Fixed Mode is interesting here
-        return;
     if (m_state != State::Idle)
-        return; // verification already running (or just finished) -- don't start twice
+        return; // already collecting -- don't start twice
+    if (timeMode != 0 && timeMode != 2)
+        return; // Survey-In running (or completed): leave it alone
 
     qint32 xcm = 0, ycm = 0, zcm = 0;
     quint32 varMm2 = 0;
-    if (!loadPersistedPosition(xcm, ycm, zcm, varMm2)) {
-        // Very first time this feature runs while the module is already
-        // Fixed (e.g. an earlier session from before TimeModeSupervisor
-        // existed) -- nothing to compare against. Wait for the next
-        // NAV-SOL with a valid ECEF position (that IS the current,
-        // already-fixed reference) and simply save it as the starting
-        // point for future runs.
-        QTextStream(stderr) << "TimeModeSupervisor: module is already Fixed but there is no saved "
-                                "reference position yet -- current position is being recorded as "
-                                "the baseline (no verification this run).\n";
+    const bool haveSaved = loadPersistedPosition(xcm, ycm, zcm, varMm2);
+
+    if (timeMode == 0) {
+        if (!m_restoreSaved || !haveSaved)
+            return; // GpsLink starts a fresh Survey-In
+        m_gpsLink->cancelAutoSurveyIn();
+        QTextStream(stderr) << "TimeModeSupervisor: module is Disabled but a full-survey position is "
+                                "saved -- checking it against a fresh fix before restoring.\n";
+        m_fallbackNeeded = false;
+        startCheck(xcm, ycm, zcm, varMm2);
+        return;
+    }
+
+    if (!haveSaved) {
+        QTextStream(stderr) << "TimeModeSupervisor: module is Fixed and there is no full-survey position "
+                                "saved -- leaving Fixed Mode as it is.\n";
         return;
     }
 
     QTextStream(stderr) << "TimeModeSupervisor: module is Fixed -- verifying position against the "
                             "saved reference (briefly going back to a normal 3D fix)...\n";
+    m_fallbackNeeded = true;
+    startCheck(xcm, ycm, zcm, varMm2);
+    m_gpsLink->disableTimeMode();
+    m_verifyTimeout.start(kFirstFixTimeoutMs);
+}
+
+void TimeModeSupervisor::startCheck(qint32 xcm, qint32 ycm, qint32 zcm, quint32 varMm2) {
     m_verifyAgainstXcm = xcm;
     m_verifyAgainstYcm = ycm;
     m_verifyAgainstZcm = zcm;
     m_verifyAgainstVarMm2 = varMm2;
+    m_blocks.clear();
+    m_checkClock.invalidate();
+    m_state = State::CheckingPosition;
+}
+
+void TimeModeSupervisor::startBlock() {
     m_sampleSumXcm = m_sampleSumYcm = m_sampleSumZcm = 0;
     m_sampleCount = 0;
-    m_state = State::CollectingVerificationSamples;
-
-    m_gpsLink->disableTimeMode();
-    m_verifyTimeout.start();
 }
 
 void TimeModeSupervisor::onFixUpdated(const GpsFix &fix) {
-    if (!fix.hasEcef)
-        return;
+    if (m_state != State::CheckingPosition || !fix.hasEcef || !fix.fixOk)
+        return; // without a usable fix the ECEF position is garbage
 
-    if (m_state == State::Idle) {
-        // Bootstrap path (see onTimeModeReported): no saved position
-        // known. As long as no state file has been confirmed yet, we
-        // record the next incoming Fixed position as the reference.
-        // m_persistedFileConfirmed prevents this from triggering a file
-        // read again every second (1Hz fix rate) once that's been
-        // established.
-        if (m_persistedFileConfirmed)
-            return;
-        if (!fix.fixOk)
-            return; // without a fix the ECEF position is garbage (0/0/0) -- don't save it
-        qint32 existingX = 0, existingY = 0, existingZ = 0;
-        quint32 existingVar = 0;
-        if (loadPersistedPosition(existingX, existingY, existingZ, existingVar)) {
-            m_persistedFileConfirmed = true;
-            return;
-        }
-        savePersistedPosition(fix.ecefXcm, fix.ecefYcm, fix.ecefZcm, m_varLimitMm2);
-        m_persistedFileConfirmed = true;
-        return;
+    if (!m_checkClock.isValid()) {
+        m_checkClock.start();
+        m_blockStartMs = kSettleMs;
+        startBlock();
+        // There is a fix, so the blocks decide from here on. The timer only
+        // remains as a backstop in case the fix disappears again.
+        if (m_fallbackNeeded)
+            m_verifyTimeout.start(kMaxCheckMs + kBlockMs);
     }
 
-    if (m_state != State::CollectingVerificationSamples)
+    const qint64 elapsed = m_checkClock.elapsed();
+    if (elapsed < kSettleMs)
         return;
-    if (!fix.fixOk)
-        return; // no usable fix yet after disableTimeMode(), skip
-
     m_sampleSumXcm += fix.ecefXcm;
     m_sampleSumYcm += fix.ecefYcm;
     m_sampleSumZcm += fix.ecefZcm;
     ++m_sampleCount;
+    if (elapsed < m_blockStartMs + kBlockMs)
+        return;
 
-    if (m_sampleCount >= kMaxVerifySamples) {
-        m_verifyTimeout.stop();
-        finishVerification();
+    m_blockStartMs = elapsed;
+    if (m_sampleCount >= kMinBlockSamples)
+        evaluateBlock();
+    startBlock();
+}
+
+double TimeModeSupervisor::distanceToSavedMeters(const Ecef &p) const {
+    return std::hypot(p.x - m_verifyAgainstXcm, p.y - m_verifyAgainstYcm, p.z - m_verifyAgainstZcm) / 100.0;
+}
+
+void TimeModeSupervisor::evaluateBlock() {
+    const Ecef block{static_cast<double>(m_sampleSumXcm) / m_sampleCount,
+                     static_cast<double>(m_sampleSumYcm) / m_sampleCount,
+                     static_cast<double>(m_sampleSumZcm) / m_sampleCount};
+    m_blocks.append(block);
+    if (m_blocks.size() > kStableBlocks)
+        m_blocks.removeFirst();
+
+    const double distanceM = distanceToSavedMeters(block);
+    const qint64 seconds = m_checkClock.elapsed() / 1000;
+    QTextStream(stderr) << "TimeModeSupervisor: after " << seconds << "s the average is " << distanceM
+                        << " m from the saved position (threshold " << m_moveThresholdMeters << " m).\n";
+
+    if (distanceM < m_moveThresholdMeters) {
+        restoreSavedPosition();
+        return;
     }
+    if (distanceM > kClearlyMovedMeters) {
+        startNewSurvey();
+        return;
+    }
+
+    double spreadM = 0.0;
+    Ecef mean;
+    for (const Ecef &a : m_blocks) {
+        mean.x += a.x / m_blocks.size();
+        mean.y += a.y / m_blocks.size();
+        mean.z += a.z / m_blocks.size();
+        for (const Ecef &b : m_blocks)
+            spreadM = std::max(spreadM, std::hypot(a.x - b.x, a.y - b.y, a.z - b.z) / 100.0);
+    }
+
+    double decideOnM = 0.0;
+    if (m_blocks.size() == kStableBlocks && spreadM <= kStableSpreadMeters) {
+        decideOnM = distanceToSavedMeters(mean);
+        QTextStream(stderr) << "TimeModeSupervisor: position is stable (spread " << spreadM << " m).\n";
+    } else if (m_checkClock.elapsed() >= kMaxCheckMs) {
+        decideOnM = distanceM;
+        QTextStream(stderr) << "TimeModeSupervisor: position did not stabilize, deciding on the latest "
+                                "average.\n";
+    } else {
+        return; // not sure yet, keep measuring
+    }
+
+    if (decideOnM < m_moveThresholdMeters)
+        restoreSavedPosition();
+    else
+        startNewSurvey();
+}
+
+void TimeModeSupervisor::restoreSavedPosition() {
+    m_state = State::Idle;
+    m_verifyTimeout.stop();
+    QTextStream(stderr) << "TimeModeSupervisor: restoring Fixed Mode with the saved position.\n";
+    m_gpsLink->setFixedPosition(m_verifyAgainstXcm, m_verifyAgainstYcm, m_verifyAgainstZcm,
+                                 m_verifyAgainstVarMm2);
+}
+
+void TimeModeSupervisor::startNewSurvey() {
+    m_state = State::Idle;
+    m_verifyTimeout.stop();
+    QTextStream(stderr) << "TimeModeSupervisor: antenna appears to have moved -- starting a "
+                            "fresh Survey-In (min " << m_minDurationSeconds << "s).\n";
+    m_gpsLink->startSurveyIn(m_minDurationSeconds, m_varLimitMm2);
+    // Result is saved via onSurveyInUpdated() once the new Survey-In
+    // completes (valid && !active).
 }
 
 void TimeModeSupervisor::onVerifyTimeout() {
-    if (m_state == State::CollectingVerificationSamples)
-        finishVerification();
-}
-
-void TimeModeSupervisor::finishVerification() {
-    if (m_state != State::CollectingVerificationSamples)
+    if (m_state != State::CheckingPosition)
         return;
-    m_state = State::Idle;
-
-    if (m_sampleCount < kMinVerifySamples) {
-        QTextStream(stderr) << "TimeModeSupervisor: too few fresh positions received ("
-                             << m_sampleCount << "/" << kMinVerifySamples
-                             << " needed within " << (kVerifyTimeoutMs / 1000)
-                             << "s) -- falling back safely to the saved position without "
-                                "judging whether it has moved.\n";
-        m_gpsLink->setFixedPosition(m_verifyAgainstXcm, m_verifyAgainstYcm, m_verifyAgainstZcm,
-                                     m_verifyAgainstVarMm2);
-        return;
-    }
-
-    const double avgXcm = static_cast<double>(m_sampleSumXcm) / m_sampleCount;
-    const double avgYcm = static_cast<double>(m_sampleSumYcm) / m_sampleCount;
-    const double avgZcm = static_cast<double>(m_sampleSumZcm) / m_sampleCount;
-
-    const double dxM = (avgXcm - m_verifyAgainstXcm) / 100.0;
-    const double dyM = (avgYcm - m_verifyAgainstYcm) / 100.0;
-    const double dzM = (avgZcm - m_verifyAgainstZcm) / 100.0;
-    const double distanceM = std::sqrt(dxM * dxM + dyM * dyM + dzM * dzM);
-
-    QTextStream(stderr) << "TimeModeSupervisor: averaged " << m_sampleCount << " fresh positions, "
-                         << "distance from the saved reference: " << distanceM << " m "
-                         << "(threshold " << m_moveThresholdMeters << " m).\n";
-
-    if (distanceM < m_moveThresholdMeters) {
-        QTextStream(stderr) << "TimeModeSupervisor: no (relevant) movement -- "
-                                "Fixed Mode restored with the known, accurate position.\n";
-        m_gpsLink->setFixedPosition(m_verifyAgainstXcm, m_verifyAgainstYcm, m_verifyAgainstZcm,
-                                     m_verifyAgainstVarMm2);
-    } else {
-        QTextStream(stderr) << "TimeModeSupervisor: antenna appears to have moved -- starting a "
-                                "fresh Survey-In (min " << m_minDurationSeconds << "s).\n";
-        m_gpsLink->startSurveyIn(m_minDurationSeconds, m_varLimitMm2);
-        // Result is saved via onSurveyInUpdated() once the new Survey-In
-        // completes (valid && !active).
-    }
+    QTextStream(stderr) << "TimeModeSupervisor: no usable fix -- falling back safely to the saved "
+                            "position without judging whether it has moved.\n";
+    restoreSavedPosition();
 }
 
 void TimeModeSupervisor::onAckReceived(quint8 msgClass, quint8 msgId, bool acked) {
@@ -185,7 +222,10 @@ void TimeModeSupervisor::onAckReceived(quint8 msgClass, quint8 msgId, bool acked
 void TimeModeSupervisor::onSurveyInUpdated(const SurveyInStatus &status) {
     if (!status.valid || status.active)
         return; // only an actually COMPLETED Survey-In is a new reference
-    savePersistedPosition(status.meanXcm, status.meanYcm, status.meanZcm, status.meanVarMm2);
+    if (m_minDurationSeconds == 0 || status.durationSec < m_minDurationSeconds)
+        return; // not a full survey (or --skip-time-mode): keep what we have
+    savePersistedPosition(status.meanXcm, status.meanYcm, status.meanZcm, status.meanVarMm2,
+                          status.durationSec);
 }
 
 QString TimeModeSupervisor::stateFilePath() {
@@ -205,6 +245,8 @@ bool TimeModeSupervisor::loadPersistedPosition(qint32 &xcm, qint32 &ycm, qint32 
     if (!obj.contains(QStringLiteral("ecefXcm")) || !obj.contains(QStringLiteral("ecefYcm"))
         || !obj.contains(QStringLiteral("ecefZcm")))
         return false;
+    if (obj.value(QStringLiteral("surveyDurationSec")).toDouble() < m_minDurationSeconds)
+        return false; // not (provably) from a full Survey-In
     xcm = obj.value(QStringLiteral("ecefXcm")).toInt();
     ycm = obj.value(QStringLiteral("ecefYcm")).toInt();
     zcm = obj.value(QStringLiteral("ecefZcm")).toInt();
@@ -212,7 +254,8 @@ bool TimeModeSupervisor::loadPersistedPosition(qint32 &xcm, qint32 &ycm, qint32 
     return true;
 }
 
-void TimeModeSupervisor::savePersistedPosition(qint32 xcm, qint32 ycm, qint32 zcm, quint32 varMm2) {
+void TimeModeSupervisor::savePersistedPosition(qint32 xcm, qint32 ycm, qint32 zcm, quint32 varMm2,
+                                               quint32 durationSec) {
     if (m_lastWrittenKnown && xcm == m_lastWrittenXcm && ycm == m_lastWrittenYcm
         && zcm == m_lastWrittenZcm && varMm2 == m_lastWrittenVarMm2)
         return; // unchanged -- no needless SD card write
@@ -222,6 +265,7 @@ void TimeModeSupervisor::savePersistedPosition(qint32 xcm, qint32 ycm, qint32 zc
     obj[QStringLiteral("ecefYcm")] = ycm;
     obj[QStringLiteral("ecefZcm")] = zcm;
     obj[QStringLiteral("posVarMm2")] = static_cast<double>(varMm2);
+    obj[QStringLiteral("surveyDurationSec")] = static_cast<double>(durationSec);
 
     QFile file(stateFilePath());
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
@@ -236,5 +280,4 @@ void TimeModeSupervisor::savePersistedPosition(qint32 xcm, qint32 ycm, qint32 zc
     m_lastWrittenYcm = ycm;
     m_lastWrittenZcm = zcm;
     m_lastWrittenVarMm2 = varMm2;
-    m_persistedFileConfirmed = true;
 }

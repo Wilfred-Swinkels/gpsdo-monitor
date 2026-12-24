@@ -34,36 +34,36 @@
 //     behavior).
 //  2. INDEPENDENTLY of that, we also listen ourselves to
 //     GpsLink::timeModeReported(). If we see timeMode==2 (Fixed):
-//       a. No previously saved position known (very first run with this
-//          feature, or the state file is gone)? Then there's nothing to
-//          compare against — the CURRENT (Fixed) ECEF position from the
-//          next NAV-SOL is simply saved as "last known good" and nothing
-//          else happens. This prevents the very first time this feature
-//          runs from immediately triggering an unnecessary re-survey.
-//       b. A saved position does exist? Then actually verify:
-//          - disableTimeMode() — the module goes back to computing an
-//            independent 3D fix (as before Survey-In).
-//          - Collect up to kMaxVerifySamples fresh fixUpdated() readings
-//            with fixOk && hasEcef, with a timeout of kVerifyTimeoutMs so
-//            we never wait forever if the fix stays away for whatever
-//            reason.
-//          - Too few samples within the timeout (antenna/cable problem,
-//            poor sky view)? Then do NOT just guess: simply restore the
-//            old, known position via setFixedPosition() with no further
-//            action — safer than using a partial/unreliable measurement
-//            to decide about "moved".
-//          - Enough samples? Average them, compute the 3D distance (in
-//            meters) to the saved position.
-//              * Smaller than the threshold: not moved -> simply restore
-//                the old, accurate position with setFixedPosition() (no
-//                new days-long Survey-In needed).
-//              * Greater than or equal: probably moved -> start a fresh
-//                Survey-In (startSurveyIn(), same parameters as a normal
-//                automatic Survey-In).
-//  3. Every time a Survey-In actually completes (surveyInUpdated with
-//     valid==true && active==false), the result is saved as the new "last
-//     known good" position — this covers both the first-time Survey-In
-//     (step 2a) and a renewed Survey-In after a detected move (step 2b).
+//       a. No full-survey position saved? Then there's nothing to
+//          compare against and Fixed Mode is simply left as it is.
+//       b. A saved position does exist? Then disableTimeMode() — the
+//          module goes back to computing an independent 3D fix — and check
+//          it as described under "The position check" below. If no usable
+//          fix arrives at all within kFirstFixTimeoutMs, the saved position
+//          is restored without judging.
+//  3. Every time a FULL Survey-In actually completes (surveyInUpdated with
+//     valid==true && active==false and a duration of at least the
+//     configured minimum), the result is saved as the new "last known good"
+//     position, together with that duration. Only such a saved position is
+//     ever used: a file without a (long enough) survey duration is ignored.
+//  4. If we see timeMode==0 (Disabled — the module lost power, e.g. after
+//     the Pi was switched off) and a full-survey position is saved, we do
+//     NOT start a new Survey-In right away but run the same position check.
+//     There is deliberately no timeout here: without a fix nothing is
+//     decided. --reset-survey-in skips the restore.
+//
+// The position check: restoring may be quick, but concluding "the antenna
+// has moved" costs a day of Survey-In, so that needs certainty. Single
+// fixes can be meters off right after a (cold) start.
+//  - From the first usable fix, kSettleMs is ignored; after that one
+//    average per kBlockMs.
+//  - An average within the threshold of the saved position: not moved ->
+//    setFixedPosition() at once.
+//  - An average more than kClearlyMovedMeters away: moved -> startSurveyIn()
+//    at once, that is not measurement noise.
+//  - In between: keep measuring until the last kStableBlocks averages lie
+//    within kStableSpreadMeters of each other, then decide on their mean.
+//  - After kMaxCheckMs the latest average decides.
 //
 // Persistent storage: a small JSON file under
 // QStandardPaths::AppDataLocation. Needed because the module itself only
@@ -76,11 +76,13 @@
 // introduces a real cost relative to just the earlier-built
 // zero-disruption GpsLink::requestAutoSurveyIn() alone — on EVERY app
 // restart while the module is already Fixed, Time Mode loses its full
-// accuracy for the duration of the verification (typically a few tens of
-// seconds), even during plain iterating/restarting in development. For a
+// accuracy for the duration of the verification (typically 2 minutes, up to
+// 30 if in doubt), even during plain iterating/restarting in development. For a
 // module that keeps running for weeks/months at a stretch, that barely
 // matters.
 
+#include <QElapsedTimer>
+#include <QList>
 #include <QObject>
 #include <QString>
 #include <QTimer>
@@ -98,7 +100,10 @@ public:
     // after a detected move.
     // moveThresholdMeters: 3D distance from the saved position above which
     // the antenna is considered "moved".
-    void begin(quint32 minDurationSeconds, quint32 varLimitMm2, double moveThresholdMeters);
+    // restoreSaved: false forces a fresh Survey-In on a Disabled module
+    // (--reset-survey-in) instead of restoring the saved position.
+    void begin(quint32 minDurationSeconds, quint32 varLimitMm2, double moveThresholdMeters,
+               bool restoreSaved = true);
 
 private slots:
     void onTimeModeReported(quint8 timeMode);
@@ -116,21 +121,38 @@ private slots:
 private:
     enum class State {
         Idle,
-        CollectingVerificationSamples,
+        CheckingPosition,
+    };
+
+    struct Ecef {
+        double x = 0.0, y = 0.0, z = 0.0; // cm
     };
 
     static QString stateFilePath();
+    // Only returns true for a position from a full Survey-In (see step 3).
     bool loadPersistedPosition(qint32 &xcm, qint32 &ycm, qint32 &zcm, quint32 &varMm2) const;
-    void savePersistedPosition(qint32 xcm, qint32 ycm, qint32 zcm, quint32 varMm2);
-    void finishVerification();
+    void savePersistedPosition(qint32 xcm, qint32 ycm, qint32 zcm, quint32 varMm2,
+                               quint32 durationSec);
+    void startCheck(qint32 xcm, qint32 ycm, qint32 zcm, quint32 varMm2);
+    void startBlock();
+    void evaluateBlock();
+    double distanceToSavedMeters(const Ecef &p) const;
+    void restoreSavedPosition();
+    void startNewSurvey();
 
     GpsLink *m_gpsLink = nullptr;
     State    m_state = State::Idle;
 
-    // Once we know a state file exists (via a successful load or save),
-    // onFixUpdated() doesn't need to secretly re-check on every fix (1Hz)
-    // whether the bootstrap path still applies.
-    bool m_persistedFileConfirmed = false;
+    bool m_restoreSaved = true;
+
+    // Runs from the first usable fix of a position check.
+    QElapsedTimer m_checkClock;
+    qint64 m_blockStartMs = 0;
+    // The most recent block averages, newest last (at most kStableBlocks).
+    QList<Ecef> m_blocks;
+    // Set for a check after an app restart: we took the module out of
+    // Fixed Mode ourselves, so it must not stay Disabled without a fix.
+    bool m_fallbackNeeded = false;
 
     // One-shot: prevents the NAK-on-poll fallback (onAckReceived) from
     // repeating itself if the direct Set command also keeps returning a
@@ -169,13 +191,15 @@ private:
     qint32  m_lastWrittenZcm = 0;
     quint32 m_lastWrittenVarMm2 = 0;
 
-    // Enough to sufficiently average out noise in a single fix (typically
-    // a few meters without Survey-In averaging), without making the
-    // verification take needlessly long.
-    static constexpr int kMaxVerifySamples = 20;
-    static constexpr int kVerifyTimeoutMs = 90000; // 90s
-    // Minimum number of samples to still base a meaningful "moved?"
-    // decision on — with fewer, simply fall back safely to the old
-    // position.
-    static constexpr int kMinVerifySamples = 5;
+    static constexpr int kSettleMs = 60000;
+    static constexpr int kBlockMs = 60000;
+    static constexpr int kMaxCheckMs = 30 * 60000;
+    static constexpr int kStableBlocks = 5;
+    static constexpr double kStableSpreadMeters = 2.0;
+    static constexpr double kClearlyMovedMeters = 100.0;
+    // A block with fewer fix updates than this (the fix was away for most
+    // of it) is thrown away.
+    static constexpr int kMinBlockSamples = 30;
+    // After an app restart only, see m_fallbackNeeded.
+    static constexpr int kFirstFixTimeoutMs = 90000;
 };

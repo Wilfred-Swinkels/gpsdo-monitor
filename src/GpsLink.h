@@ -203,6 +203,13 @@ public:
     // disableTimeMode() above and main.cpp, --reset-survey-in.
     bool requestAutoSurveyIn(quint32 minDurationSeconds, quint32 varLimitMm2);
 
+    // Withdraws the pending "start Survey-In if still Disabled" from
+    // requestAutoSurveyIn(). Call it from a (direct) slot on
+    // timeModeReported(), which is emitted before that decision is taken —
+    // TimeModeSupervisor does this when it restores a saved position
+    // instead.
+    void cancelAutoSurveyIn() { m_autoSurveyInPending = false; }
+
     // Sets Time Mode directly to Fixed (timeMode=2) with EXPLICIT ECEF
     // coordinates — for TimeModeSupervisor's "position verified, just
     // restore the already-known, saved position" path, without having to

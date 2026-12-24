@@ -444,7 +444,9 @@ git pull && cmake --build build && ./run.sh
 - `app/TimeModeSupervisor.h` / `app/TimeModeSupervisor.cpp` — automatic
   orchestration on top of GpsLink's GPS Time Mode functions: verifies at
   every app start (once `--gps` is given) whether the antenna has moved,
-  without a separate CLI flag.
+  without a separate CLI flag. After a power cycle it restores the saved
+  position of the last full Survey-In (after 2 minutes of checking, up to 30
+  if in doubt) instead of surveying for 24 hours again.
 - `app/main.cpp` — QGuiApplication + QQmlApplicationEngine, parses the CLI
   arguments (`--fll-gpio-tx`/`--fll-gpio-rx`/`--gps`/`--tsic`/`--adc`/
   `--bite`/`--reset-survey-in`/...), opens the links/drivers and loads
