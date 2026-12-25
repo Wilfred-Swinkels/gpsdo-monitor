@@ -178,7 +178,7 @@ Item {
                         text: gpsdoModel.lockSubText
                         color: "#ffffff"
                         opacity: 0.85
-                        font.pixelSize: 11 * page.uiScale
+                        font.pixelSize: 13 * page.uiScale
                         font.family: "monospace"
                     }
                 }

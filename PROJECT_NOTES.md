@@ -59,6 +59,10 @@ by a Raspberry Pi 3B+ + 480×480 touchscreen.
   post-divider also low) = LOCKED → UI text "Atomic lock"; HIGH
   (4.2–4.8V pre-divider, ~3.1–3.3V post) = warming up → UI text
   "Warm-up" (confirmed with Wilfred 2026-08-17).
+  LOW alone also occurs with **no LPRO connected** (the divider pulls the
+  pin low), so since 2026-12-25 "Atomic lock" also needs a lamp voltage of
+  at least 3 V; otherwise the tile reads "No LPRO / lamp". Not yet checked
+  with an LPRO connected.
 
 **TSic 506F sensor:** IST AG digital temp sensor, TO92 (pin1=GND,
 pin2=Signal/ZACwire, pin3=VDD). Purpose: measure temperature near the Rb

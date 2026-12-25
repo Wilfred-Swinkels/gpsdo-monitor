@@ -490,6 +490,7 @@ void GpsdoModel::onAdcVoltage(const QString &channelName, double voltage, qint16
         m_hasLampData = true;
         m_lampVoltage = voltage;
         pushLampHistoryPoint(voltage);
+        emit biteLockChanged(); // biteLockText() depends on the lamp voltage too
     } else if (channelName == QLatin1String("xtal")) {
         m_hasXtalData = true;
         m_xtalVoltage = voltage;
@@ -893,10 +894,22 @@ void GpsdoModel::pushLampHistoryPoint(double voltage) {
 // Translates the raw boolean into the UI text Wilfred confirmed
 // (17-08-2026): LOW (locked) -> "Atomic lock", HIGH (unlocked/warming up)
 // -> "Warm-up". Replaces the fix-type tile on the Overview screen.
+//
+// LOW on its own proves nothing: the level divider on the HAT also pulls
+// GPIO27 low when no LPRO is connected at all. "Atomic lock" therefore
+// also requires a lamp voltage that shows a working LPRO; the datasheet
+// calls anything below 3 V a unit that needs service.
 QString GpsdoModel::biteLockText() const {
+    constexpr double kMinLampVolts = 3.0;
+
     if (!m_hasBiteLockData)
         return QStringLiteral("—");
-    return m_biteLocked ? QStringLiteral("Atomic lock") : QStringLiteral("Warm-up");
+    if (!m_biteLocked)
+        return QStringLiteral("Warm-up");
+    if (!m_hasLampData) // lamp voltage unknown (no ADC): can't confirm either way
+        return QStringLiteral("—");
+    return m_lampVoltage >= kMinLampVolts ? QStringLiteral("Atomic lock")
+                                          : QStringLiteral("No LPRO / lamp");
 }
 
 QVariantList GpsdoModel::satellites() const {

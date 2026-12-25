@@ -154,7 +154,8 @@ class GpsdoModel : public QObject {
     // (fix type still remains on the GPS fix page). biteLockText() returns
     // the already-translated UI text — "Atomic lock" (LOW/locked) or
     // "Warm-up" (HIGH/unlocked), both confirmed by Wilfred 17-08-2026 —
-    // so QML doesn't have to translate it itself.
+    // so QML doesn't have to translate it itself. LOW with less than 3 V
+    // lamp voltage reads "No LPRO / lamp", see the .cpp.
     Q_PROPERTY(bool hasBiteLockData READ hasBiteLockData NOTIFY biteLockChanged)
     Q_PROPERTY(QString biteLockText READ biteLockText NOTIFY biteLockChanged)
 

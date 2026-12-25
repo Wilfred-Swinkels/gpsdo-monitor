@@ -425,8 +425,9 @@ git pull && cmake --build build && ./run.sh
   signals.
 - `src/BiteLockDriver.h` / `src/BiteLockDriver.cpp` — pigpio edge driver
   for the BITE lock-detect signal of the Efratom LPRO-101 (J1 pin 6,
-  GPIO27 via voltage divider): LOW = "Atomic lock", HIGH = "Warm-up". Not
-  yet empirically tested against real hardware.
+  GPIO27 via voltage divider): LOW = "Atomic lock", HIGH = "Warm-up". LOW
+  also happens with no LPRO connected, so the app only shows "Atomic lock"
+  with at least 3 V lamp voltage, else "No LPRO / lamp".
 - `src/PigpioGuard.h` / `src/PigpioGuard.cpp` — process-wide, ref-counted
   management of pigpio's `gpioInitialise()`/`gpioTerminate()`, so that
   Tsic506Driver and BiteLockDriver (both pigpio users in the same process)
