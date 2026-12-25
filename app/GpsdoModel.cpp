@@ -849,6 +849,13 @@ QString GpsdoModel::xtalVoltageText() const {
 // in practice, but prevents unbounded growth should the app keep running
 // for months without a restart).
 void GpsdoModel::pushLampHistoryPoint(double voltage) {
+    // Below this there is no LPRO connected (or no lamp signal at all), not an
+    // aging lamp: recording it would drag the trend down to zero. Checked
+    // before the throttle, so the first real reading is stored right away.
+    constexpr double kMinRecordedLampVolts = 0.5;
+    if (voltage < kMinRecordedLampVolts)
+        return;
+
     const double epoch = QDateTime::currentMSecsSinceEpoch() / 1000.0;
     if (m_lastLampHistoryPushEpoch != 0.0 && (epoch - m_lastLampHistoryPushEpoch) < 3600.0)
         return;

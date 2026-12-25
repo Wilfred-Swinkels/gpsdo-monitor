@@ -246,7 +246,7 @@ Item {
                 Text {
                     text: "STARDATE"
                     color: page.colGold
-                    font.pixelSize: 11 * page.uiScale
+                    font.pixelSize: 13 * page.uiScale
                     font.letterSpacing: 1
                     font.bold: true
                 }
@@ -254,7 +254,7 @@ Item {
                     text: page.stardateFor(page.now).toFixed(2)
                     color: page.colInk
                     font.family: "monospace"
-                    font.pixelSize: 12 * page.uiScale
+                    font.pixelSize: 14 * page.uiScale
                 }
             }
         }

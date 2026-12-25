@@ -472,6 +472,7 @@ git pull && cmake --build build && ./run.sh
   `gpsdoModel.accHistory`.
 - `qml/LampAgingPage.qml` — page 8: lamp-voltage aging (linear, zoom in
   days), separate from the live Overview value — waiting on the MCP3426.
+  Readings below 0.5 V (no LPRO connected) are not recorded.
 - `qml/TemperatureTrendPage.qml` — page 9: "Base plate" temperature trend
   (TSic 506F), same readout+zoom+chart pattern as AccuracyTrendPage.
 - `qml/FllSettingsPage.qml` — page 10: on-screen stepper tuning for the
