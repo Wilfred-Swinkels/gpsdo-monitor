@@ -529,7 +529,10 @@ QString GpsdoModel::lockSubText() const {
     switch (m_fllStatus.state.toLatin1()) {
     case 'L': return QStringLiteral("Frequency stabilized on GPS reference");
     case 'U': return QStringLiteral("Acquisition in progress — not yet locked");
-    case 'H': return QStringLiteral("GPS signal lost — holding last DAC value");
+    // H only says that a 16 s frequency sample was off by at least the
+    // holdover limit (manual section 3.2.2), not why -- so don't claim
+    // that GPS is gone.
+    case 'H': return QStringLiteral("Frequency off limit — holding last DAC value");
     case 'D': return QStringLiteral("FLL control disabled");
     default:  return QStringLiteral("Unknown status");
     }
